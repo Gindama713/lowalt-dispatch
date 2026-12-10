@@ -26,8 +26,10 @@ import { getCapabilities, getHealth, requestTurn, validDraft } from "./api";
 import { ClarificationCard } from "./ClarificationCard";
 import { RichText } from "./RichText";
 import { ResponseBlocks } from "./ResponseBlocks";
+import { IntakePlanningProgress } from "../PlanningProgress";
 import type { RoutePointFocus } from "./presentation";
 import { toolLabels } from "./types";
+import { toolSummary } from "./toolSummary";
 import type {
   AssistantContext,
   AssistantDraft,
@@ -73,6 +75,117 @@ function loadDraft() {
   } catch {
     return null;
   }
+}
+
+function ToolActivity({
+  traces,
+  pending,
+}: {
+  traces: ToolTrace[];
+  pending: boolean;
+}) {
+  const completed = traces.filter((t) => t.status !== "running").length;
+  return (
+    <section className="assistant-tool-process" aria-label="AI 工具调用过程">
+      <header>
+        <div className="tool-process-title">
+          <Bot size={18} strokeWidth={1.5} />
+          <div>
+            <span className="agent-kicker">AGENT TRACE</span>
+            <strong>工具执行记录</strong>
+          </div>
+        </div>
+        <small>
+          {completed} / {traces.length} 项已结束{pending ? " · 处理中" : ""}
+        </small>
+      </header>
+      <ol>
+        {traces.map((trace, index) => {
+          const result = trace.result;
+          const incomplete =
+            result &&
+            [
+              "unavailable",
+              "blocked",
+              "no_route",
+              "error",
+              "route_mismatch",
+              "no_match",
+              "needs_map_pin",
+              "ambiguous",
+            ].includes(String(result.status));
+          const label =
+            trace.status === "running"
+              ? "正在执行"
+              : trace.status === "error"
+                ? "执行中断"
+                : incomplete
+                  ? "返回缺口"
+                  : "已返回";
+          const summary = toolSummary(trace);
+          return (
+            <li
+              key={trace.id}
+              data-state={
+                trace.status === "error" || incomplete
+                  ? "warning"
+                  : trace.status
+              }
+            >
+              <span className="tool-step-number">
+                {trace.status === "running" ? (
+                  <LoaderCircle size={14} className="assistant-spinning" />
+                ) : (
+                  String(index + 1).padStart(2, "0")
+                )}
+              </span>
+              <div>
+                <header>
+                  <strong>
+                    {Object.hasOwn(toolLabels, trace.name)
+                      ? toolLabels[trace.name]
+                      : "工具调用"}
+                  </strong>
+                  <small>
+                    {label}
+                    {trace.elapsed_ms != null
+                      ? ` · ${trace.elapsed_ms} ms`
+                      : ""}
+                  </small>
+                </header>
+                <p>{summary}</p>
+                {trace.source && (
+                  <small className="tool-step-source">
+                    来源：{trace.source}
+                  </small>
+                )}
+                <details>
+                  <summary>
+                    查看调用参数与原始结果 <ChevronDown size={11} />
+                  </summary>
+                  <pre>
+                    {JSON.stringify(
+                      {
+                        arguments: trace.arguments ?? {},
+                        result: result ?? null,
+                      },
+                      null,
+                      2,
+                    )}
+                  </pre>
+                </details>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {pending && traces.every((t) => t.status !== "running") && (
+        <p role="status">
+          工具结果已返回，正在整理回答；如需更多数据会继续调用工具。
+        </p>
+      )}
+    </section>
+  );
 }
 function download(value: unknown) {
   const url = URL.createObjectURL(
@@ -474,9 +587,9 @@ export default function Assistant(props: Props) {
             <Sparkles size={20} />
           </div>
           <div>
-            <div className="assistant-eyebrow">AERIS / COPILOT</div>
+            <div className="assistant-eyebrow">AERIS / FLIGHT INTELLIGENCE</div>
             <h2>
-              调度助手 <span>BETA</span>
+              调度助手 <span>AGENT</span>
             </h2>
           </div>
           <button
@@ -511,6 +624,21 @@ export default function Assistant(props: Props) {
           >
             <RotateCcw size={12} />
           </button>
+        </div>
+        <div className="agent-context-strip">
+          <span>
+            <MapPin size={12} />
+            {props.context.telemetry_mode === "live"
+              ? "实时遥测"
+              : props.context.telemetry_mode === "planning"
+                ? "任务规划"
+                : "演示会话"}
+          </span>
+          <code>
+            {props.context.selected_intake_id
+              ? `TASK / ${props.context.selected_intake_id.slice(0, 8)}`
+              : "等待绑定工单"}
+          </code>
         </div>
         {configOpen && (
           <div className="assistant-config">
@@ -550,40 +678,92 @@ export default function Assistant(props: Props) {
                 <b />
               </span>
               <div className="assistant-eyebrow">YOUR MISSION, CONNECTED.</div>
-              <h3>把意图，变成下一步。</h3>
+              <h3>任务有方向，决策有依据。</h3>
               <p>
                 创建配送任务、检查变化影响，
                 <br />
                 也可以直接询问当前飞行状态。
               </p>
-              <div
-                className="assistant-capabilities"
-                data-testid="assistant-capabilities"
-              >
-                <div>
-                  <strong>已接入</strong>
-                  <ul>
-                    {(capabilities?.available ?? []).map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                    {!capabilities && <li>能力清单加载中…</li>}
-                  </ul>
-                </div>
-                <div>
-                  <strong>尚未接入</strong>
-                  <ul>
-                    {(capabilities?.pending ?? []).map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                    {!capabilities && <li>—</li>}
-                  </ul>
-                </div>
+              <div className="agent-start-actions">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setText("从江西农业大学到南昌航空大学，规划配送航线");
+                    input.current?.focus();
+                  }}
+                >
+                  <MapPin size={17} />
+                  <span>
+                    <strong>规划配送任务</strong>
+                    <small>输入起终点，建立可追溯工单</small>
+                  </span>
+                  <ArrowRight size={14} />
+                </button>
+                <button
+                  type="button"
+                  disabled={!props.context.active_route}
+                  onClick={() => {
+                    setText("解释当前航线的拐弯、预计耗时，并给我图表");
+                    input.current?.focus();
+                  }}
+                >
+                  <FileCheck2 size={17} />
+                  <span>
+                    <strong>解读当前航线</strong>
+                    <small>
+                      {props.context.active_route
+                        ? "查看拐点、时间轴与规划依据"
+                        : "打开工单地图后可用"}
+                    </small>
+                  </span>
+                  <ArrowRight size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setText("Agent 现在有哪些工具调用？");
+                    input.current?.focus();
+                  }}
+                >
+                  <BookOpen size={17} />
+                  <span>
+                    <strong>查询项目能力</strong>
+                    <small>从工具注册表与知识库获取依据</small>
+                  </span>
+                  <ArrowRight size={14} />
+                </button>
               </div>
-              <p className="assistant-capabilities-note">
-                直接输入问题或任务描述，例如「真高 120
-                米以下能送快递吗」「下周从医疗物资中转站送东西到北区应急中心」。
-                清单之外的能力尚未接入，助手不会假装能做。
-              </p>
+              <details className="agent-capability-disclosure">
+                <summary>能力范围与接入状态</summary>
+                <div
+                  className="assistant-capabilities"
+                  data-testid="assistant-capabilities"
+                >
+                  <div>
+                    <strong>已接入</strong>
+                    <ul>
+                      {(capabilities?.available ?? []).map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                      {!capabilities && <li>能力清单加载中…</li>}
+                    </ul>
+                  </div>
+                  <div>
+                    <strong>尚未接入</strong>
+                    <ul>
+                      {(capabilities?.pending ?? []).map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                      {!capabilities && <li>—</li>}
+                    </ul>
+                  </div>
+                </div>
+                <p className="assistant-capabilities-note">
+                  直接输入问题或任务描述，例如「真高 120
+                  米以下能送快递吗」「下周从医疗物资中转站送东西到北区应急中心」。
+                  清单之外的能力尚未接入，助手不会假装能做。
+                </p>
+              </details>
               <div className="assistant-data-note">
                 <ShieldCheck size={13} />{" "}
                 每项工具结果都有来源，重要操作由你确认。
@@ -619,48 +799,10 @@ export default function Assistant(props: Props) {
                 )}
               </div>
               {message.traces.length > 0 && (
-                <div className="assistant-traces">
-                  {message.traces.map((trace) => (
-                    <details key={trace.id}>
-                      <summary>
-                        {trace.status === "running" ? (
-                          <LoaderCircle
-                            size={12}
-                            className="assistant-spinning"
-                          />
-                        ) : trace.status === "error" ? (
-                          <TriangleAlert size={12} />
-                        ) : (
-                          <Check size={12} />
-                        )}
-                        <span>
-                          {Object.hasOwn(toolLabels, trace.name)
-                            ? toolLabels[trace.name]
-                            : "工具调用"}
-                        </span>
-                        <small>
-                          {trace.status === "running"
-                            ? "处理中"
-                            : `${trace.elapsed_ms ?? 0} ms`}
-                        </small>
-                        <ChevronDown size={11} />
-                      </summary>
-                      {trace.source && <p>{trace.source}</p>}
-                      {trace.result && (
-                        <pre>
-                          {JSON.stringify(
-                            {
-                              arguments: trace.arguments ?? {},
-                              result: trace.result,
-                            },
-                            null,
-                            2,
-                          )}
-                        </pre>
-                      )}
-                    </details>
-                  ))}
-                </div>
+                <ToolActivity
+                  traces={message.traces}
+                  pending={message.state === "pending"}
+                />
               )}
               {message.text && (
                 <div className="assistant-message-text">
@@ -734,8 +876,20 @@ export default function Assistant(props: Props) {
                   </a>
                 </div>
               )}
+              {message.result?.intake && (
+                <IntakePlanningProgress id={message.result.intake.id} />
+              )}
               {message.state === "pending" && (
-                <Skeleton compact label="正在根据工具结果处理" />
+                <Skeleton
+                  compact
+                  label={
+                    message.traces.length === 0
+                      ? "正在处理请求，等待工具调用…"
+                      : message.traces.some((t) => t.status === "running")
+                        ? "工具正在执行，步骤与结果会在上方更新…"
+                        : "正在整理工具返回的数据…"
+                  }
+                />
               )}
               {message.state === "error" && (
                 <button

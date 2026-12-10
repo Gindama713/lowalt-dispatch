@@ -124,6 +124,7 @@ class TaskIntake(Strict):
     constraint_snapshot: dict | None = None
     airspace_check: dict | None = None
     route_history: list[dict] = Field(default_factory=list)
+    planning_progress: list[dict] = Field(default_factory=list, max_length=12)
     warnings: list[str]
     created_at: str
     request_digest: str | None = None

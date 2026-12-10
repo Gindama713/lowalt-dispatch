@@ -20,10 +20,15 @@ import { GRID, GRID_STEP, pointAlong, TerrainModel } from "./terrain";
 import { RADAR_TILE_ZOOM, WIND_REGION, type WindField } from "./weather";
 import { createWindLayer, WIND_MAX_ZOOM } from "./WindLayer";
 import type { NavigationOverlay } from "./navigation/engine";
-import type { RealScene, RouteEvidenceOverlay } from "./RealRouting";
+import type {
+  RealScene,
+  RouteEvidenceOverlay,
+  PlanningMapFocus,
+} from "./RealRouting";
 import { airspaceKinds } from "./navigation/airspace";
 import {
   enuToLngLat,
+  distanceMeters,
   type GeoMission,
   type GeoPlace,
   type LngLat,
@@ -124,6 +129,8 @@ export type GeoMapProps = {
   realConflictSegments?: [LngLat, LngLat][];
   realScene?: RealScene | null;
   routeEvidence?: RouteEvidenceOverlay | null;
+  planningFocus?: PlanningMapFocus | null;
+  onClearPlanningFocus?: () => void;
   onClearRouteEvidence?: () => void;
   selected: GeoPlace | null;
   preview?: { route_id: string; waypoints: Point[] } | null;
@@ -149,6 +156,7 @@ export default forwardRef<GeoMapHandle, GeoMapProps>(
     const dynamic = useRef(props);
     dynamic.current = props;
     const [status, setStatus] = useState("正在连接真实底图");
+    const [revealing, setRevealing] = useState(false);
     const fly = (point: LngLat, zoom = 15) => {
       const current = runtime.current;
       if (current)
@@ -185,6 +193,9 @@ export default forwardRef<GeoMapHandle, GeoMapProps>(
           ?.querySelector(".route-evidence-callout")
           ?.getBoundingClientRect();
         const narrow = current.getContainer().clientWidth < 640;
+        const planner = root.current?.parentElement
+          ?.querySelector(".route-cockpit")
+          ?.getBoundingClientRect();
         current.fitBounds(bounds, {
           padding: evidence
             ? {
@@ -193,7 +204,18 @@ export default forwardRef<GeoMapHandle, GeoMapProps>(
                 left: 40,
                 right: narrow ? 50 : (card?.width ?? 360) + 40,
               }
-            : { top: 80, bottom: 65, left: 45, right: 45 },
+            : {
+                top:
+                  narrow && planner
+                    ? Math.min(
+                        planner.height + 25,
+                        current.getContainer().clientHeight * 0.58,
+                      )
+                    : 80,
+                bottom: 65,
+                left: !narrow && planner ? planner.width + 35 : 45,
+                right: 65,
+              },
           maxZoom: evidence ? 18 : 16,
           pitch: 0,
           bearing: 0,
@@ -914,6 +936,12 @@ export default forwardRef<GeoMapHandle, GeoMapProps>(
       let lastNavigation = "";
       let lastRealScene: RealScene | null | undefined;
       let lastRealRoute = "";
+      let revealStart = 0;
+      let revealActive = false;
+      let revealDistances: number[] = [];
+      let lastPlanning: PlanningMapFocus | null | undefined;
+      let lastPlanningScene: RealScene | null | undefined;
+      let lastPlanningRoute = "";
       let lastRouteEvidence = "";
       let lastRealConflictKey = "";
       let lastAirspaces = "";
@@ -1143,6 +1171,20 @@ export default forwardRef<GeoMapHandle, GeoMapProps>(
         }
         const routeKey = JSON.stringify(p.realRoute);
         if (lastRealRoute !== routeKey || !map.getSource("real-route")) {
+          if (lastRealRoute !== routeKey) {
+            revealActive =
+              !p.liveMode && !p.reducedMotion && (p.realRoute?.length ?? 0) > 1;
+            revealStart = performance.now();
+            revealDistances = [0];
+            for (let i = 1; i < (p.realRoute?.length ?? 0); i++)
+              revealDistances.push(
+                revealDistances[i - 1] +
+                  distanceMeters(p.realRoute![i - 1], p.realRoute![i]),
+              );
+            setRevealing(revealActive);
+            if (!revealActive && map.getSource("real-route-reveal"))
+              source("real-route-reveal", collection([]));
+          }
           lastRealRoute = routeKey;
           source(
             "real-route",
@@ -1237,6 +1279,51 @@ export default forwardRef<GeoMapHandle, GeoMapProps>(
             source: "real-route",
             paint: { "line-color": "#36dcb5", "line-width": 4 },
           });
+        if (revealActive) {
+          const fraction =
+            p.reducedMotion || p.liveMode
+              ? 1
+              : Math.min(1, (performance.now() - revealStart) / 1800);
+          const points = p.realRoute ?? [];
+          const target = fraction * (revealDistances.at(-1) ?? 0);
+          let index = revealDistances.findIndex((d) => d >= target);
+          if (index < 1) index = 1;
+          let prefix: LngLat[] = [];
+          if (revealActive && fraction < 1 && points.length > 1) {
+            const a = points[index - 1],
+              b = points[index];
+            const t =
+              (target - revealDistances[index - 1]) /
+              Math.max(
+                0.0001,
+                revealDistances[index] - revealDistances[index - 1],
+              );
+            const dx = ((b[0] - a[0] + 540) % 360) - 180;
+            prefix = [
+              ...points.slice(0, index),
+              [((a[0] + dx * t + 540) % 360) - 180, a[1] + (b[1] - a[1]) * t],
+            ];
+          }
+          source(
+            "real-route-reveal",
+            collection(prefix.length > 1 ? [line(prefix)] : []),
+          );
+          if (!map.getLayer("real-route-reveal-line"))
+            map.addLayer({
+              id: "real-route-reveal-line",
+              type: "line",
+              source: "real-route-reveal",
+              paint: {
+                "line-color": "#e8dfff",
+                "line-width": 6,
+                "line-opacity": 0.9,
+              },
+            });
+          if (revealActive && fraction >= 1) {
+            revealActive = false;
+            setRevealing(false);
+          }
+        }
         if (!map.getLayer("real-conflict-segments-glow"))
           map.addLayer({
             id: "real-conflict-segments-glow",
@@ -1423,6 +1510,122 @@ export default forwardRef<GeoMapHandle, GeoMapProps>(
       draw = () => {
         const p = dynamic.current;
         syncRealData();
+        if (
+          mapReady &&
+          (p.planningFocus !== lastPlanning ||
+            p.realScene !== lastPlanningScene ||
+            lastPlanningRoute !== lastRealRoute ||
+            !map.getSource("planning-highlight"))
+        ) {
+          lastPlanning = p.planningFocus;
+          lastPlanningScene = p.realScene;
+          lastPlanningRoute = lastRealRoute;
+          const focus = p.planningFocus;
+          const features: Feature[] = [];
+          if (focus) {
+            if (
+              focus.snapshot &&
+              (focus.busy || ["airspace", "check"].includes(focus.phase))
+            ) {
+              for (const zone of focus.snapshot.zones.filter(
+                (z) => z.participates_in_avoidance,
+              ))
+                features.push(
+                  feature(zone.geometry, { planning_kind: "zone" }),
+                );
+            }
+            if (
+              p.realScene &&
+              (focus.phase === "buildings" ||
+                (focus.busy && focus.phase === "search"))
+            ) {
+              features.push(
+                ...p.realScene.obstacles.features.map((f) => ({
+                  ...f,
+                  properties: { planning_kind: "building" },
+                })),
+              );
+            }
+            if (
+              !focus.busy &&
+              ["search", "check", "result"].includes(focus.phase) &&
+              (p.realRoute?.length ?? 0) > 1
+            )
+              features.push(line(p.realRoute!));
+            if (!focus.busy && focus.phase === "check")
+              features.push(
+                ...(focus.conflicts ?? []).map((segment) =>
+                  feature(
+                    { type: "LineString", coordinates: segment },
+                    { conflict: true },
+                  ),
+                ),
+              );
+            if (focus.phase === "weather")
+              features.push(
+                ...focus.samples.map((s) =>
+                  feature(
+                    { type: "Point", coordinates: s.point },
+                    { available: s.status === "ok" },
+                  ),
+                ),
+              );
+          }
+          source("planning-highlight", collection(features));
+          if (!map.getLayer("planning-highlight-fill")) {
+            map.addLayer({
+              id: "planning-highlight-fill",
+              type: "fill",
+              source: "planning-highlight",
+              filter: ["==", ["geometry-type"], "Polygon"],
+              paint: {
+                "fill-color": [
+                  "case",
+                  ["==", ["get", "planning_kind"], "zone"],
+                  "#e3ab6c",
+                  "#b9a3ed",
+                ],
+                "fill-opacity": 0.38,
+              },
+            });
+            map.addLayer({
+              id: "planning-highlight-line",
+              type: "line",
+              source: "planning-highlight",
+              filter: ["==", ["geometry-type"], "LineString"],
+              paint: {
+                "line-color": [
+                  "case",
+                  ["==", ["get", "conflict"], true],
+                  "#ff6b77",
+                  "#d5c8ff",
+                ],
+                "line-width": 6,
+              },
+            });
+            map.addLayer({
+              id: "planning-highlight-point",
+              type: "circle",
+              source: "planning-highlight",
+              filter: ["==", ["geometry-type"], "Point"],
+              paint: {
+                "circle-radius": 7,
+                "circle-color": [
+                  "case",
+                  ["==", ["get", "available"], true],
+                  "#83d5bb",
+                  "#dda86b",
+                ],
+                "circle-stroke-color": "#f6f1ff",
+                "circle-stroke-width": 1.5,
+              },
+            });
+          }
+          if (root.current) {
+            root.current.dataset.planningPhase = focus?.phase ?? "";
+            root.current.dataset.planningFeatures = String(features.length);
+          }
+        }
         droneLabel.textContent = p.liveMode ? "实时遥测" : "演示航迹";
         droneEl.hidden = p.liveMode
           ? !p.livePoint || !mapReady
@@ -1756,6 +1959,42 @@ export default forwardRef<GeoMapHandle, GeoMapProps>(
     return (
       <>
         <div ref={root} className="map-render geo-map" />
+        {(props.planningFocus || revealing) && (
+          <aside className="planning-map-caption" aria-label="地图规划阶段">
+            <div>
+              <strong>
+                {props.planningFocus
+                  ? ((
+                      {
+                        airspace: "已知约束区域",
+                        buildings: "同批建筑快照",
+                        search: "几何避障寻路",
+                        check: "实际航段复核",
+                        weather: "保存的沿线预报采样",
+                        result: "规划结果",
+                      } as Record<string, string>
+                    )[props.planningFocus.phase] ?? "规划处理中")
+                  : "路线结果呈现"}
+              </strong>
+              <span>
+                {props.planningFocus?.detail ??
+                  "按已生成的实际航点呈现，非搜索节点或实时飞行"}
+              </span>
+              {props.planningFocus?.busy && props.realRoute?.length ? (
+                <small>图中保留上次已生成路线；新候选尚未发布</small>
+              ) : null}
+            </div>
+            {props.planningFocus && !props.planningFocus.busy && (
+              <button
+                type="button"
+                aria-label="退出规划阶段查看"
+                onClick={props.onClearPlanningFocus}
+              >
+                ×
+              </button>
+            )}
+          </aside>
+        )}
         {props.routeEvidence && (
           <aside className="route-evidence-callout" aria-label="航点绕行证据">
             <header>

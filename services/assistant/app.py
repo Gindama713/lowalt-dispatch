@@ -398,11 +398,67 @@ def check_airspace_route(body: RouteAirspaceCheckInput):
 
 
 @app.post("/api/assistant/navigation/candidates")
-def navigation_candidates(body: CandidateInput):
+def navigation_candidates(body: CandidateInput, request: Request):
+    if "application/x-ndjson" in request.headers.get("accept", ""):
+        return navigation_candidates_stream(body)
+    return _navigation_candidates(body)
+
+
+def navigation_candidates_stream(body: CandidateInput):
+    packets = queue.Queue()
+    stopped = threading.Event()
+
+    def report(steps):
+        if stopped.is_set():
+            raise RuntimeError("规划连接已断开")
+        packets.put({"type": "progress", "steps": steps})
+
+    def worker():
+        try:
+            result = _navigation_candidates(body, on_progress=report)
+            packets.put({"type": "result", "result": result})
+        except Exception as exc:
+            detail = exc.detail if isinstance(exc, HTTPException) else "规划中断，请重试；未生成替代路线"
+            packets.put(
+                {
+                    "type": "error",
+                    "message": detail if isinstance(detail, str) else detail.get("reason", "规划失败"),
+                }
+            )
+        finally:
+            packets.put(None)
+
+    def stream():
+        try:
+            while True:
+                try:
+                    packet = packets.get(timeout=1)
+                except queue.Empty:
+                    packet = {"type": "heartbeat"}
+                if packet is None:
+                    break
+                yield json.dumps(packet, ensure_ascii=False, allow_nan=False) + "\n"
+        finally:
+            stopped.set()
+
+    threading.Thread(target=worker, daemon=True).start()
+    return StreamingResponse(
+        stream(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
+
+
+def _navigation_candidates(body: CandidateInput, on_progress=None):
     if not navigation_slot.acquire(blocking=False):
         raise HTTPException(429, "航线计算忙碌，请稍后重试")
     try:
-        result = candidate_routes(body)
+        if on_progress is not None and body.frame == "WGS84":
+            from services.assistant.navigation import real_candidate_routes
+
+            result = real_candidate_routes(body, on_progress=on_progress)
+        else:
+            result = candidate_routes(body)
         if body.frame == "WGS84" and body.intake_id and isinstance(result.get("constraint_snapshot"), dict):
             try:
                 existing_intake = intake_store.get(body.intake_id)

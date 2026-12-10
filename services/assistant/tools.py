@@ -230,6 +230,7 @@ def _invoke_route_provider(
     snapshot: ConstraintSnapshot | None = None,
     intake_id: str | None = None,
     previous_waypoints: list[list[float]] | None = None,
+    on_progress=None,
 ) -> dict:
     """Call real_route_for_intake or a 3-arg test stub, always attaching snapshot & check."""
     sig = inspect.signature(provider)
@@ -244,6 +245,12 @@ def _invoke_route_provider(
             snapshot=snapshot,
             intake_id=intake_id,
             previous_waypoints=previous_waypoints,
+            **(
+                {"on_progress": on_progress}
+                if "on_progress" in sig.parameters
+                or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+                else {}
+            ),
         )
     else:
         result = provider(origin, destination, scheduled_for)
@@ -275,6 +282,7 @@ def real_route_for_intake(
     snapshot: ConstraintSnapshot | None = None,
     intake_id: str | None = None,
     previous_waypoints: list[list[float]] | None = None,
+    on_progress=None,
 ) -> dict:
     """Compute one real-geometry route for an intake bound to a ConstraintSnapshot; never raises."""
     from services.assistant.navigation import CandidateInput, real_candidate_routes
@@ -294,7 +302,7 @@ def real_route_for_intake(
             previous_waypoints=previous_waypoints,
             include_flysafe=False,
         )
-        result = real_candidate_routes(body, budget_total_s=30.0, snapshot=bound)
+        result = real_candidate_routes(body, budget_total_s=30.0, snapshot=bound, on_progress=on_progress)
     except Exception as exc:  # network, OSM schema, budget — record, do not guess
         from pydantic import ValidationError
 
@@ -452,6 +460,9 @@ def apply_route_update_to_intake(
 
     updated = {
         **intake,
+        "planning_progress": (new_route.get("planning_result") or {}).get(
+            "planning_progress", intake.get("planning_progress", [])
+        ),
         "real_route": enriched_route,
         "constraint_snapshot": snapshot.model_dump(mode="json"),
         "airspace_check": airspace_check,
@@ -541,6 +552,12 @@ def _compute_route_in_background(
 
     def worker() -> None:
         try:
+
+            def report(steps):
+                record = intake_store.get(intake_id)
+                intake_store.create(TaskIntake.model_validate({**record, "planning_progress": steps}))
+
+            report([{"key": "queue", "status": "running", "detail": "工单已确认，等待规划计算槽位"}])
             with _ROUTE_SEMAPHORE:
                 try:
                     result = _invoke_route_provider(
@@ -550,6 +567,7 @@ def _compute_route_in_background(
                         scheduled_for,
                         snapshot=bound,
                         intake_id=intake_id,
+                        on_progress=report,
                     )
                 except Exception as exc:  # never lose the intake
                     result = _unavailable_route(exc)
@@ -560,6 +578,19 @@ def _compute_route_in_background(
                         "verdict_label": f"几何路线未生成（{result.get('reason') or '未知原因'}）",
                     }
             record = intake_store.get(intake_id)
+            steps = record.get("planning_progress", [])
+            if result.get("status") != "ok":
+                steps = [{**p, "status": "error"} if p["status"] == "running" else p for p in steps]
+                steps.append(
+                    {
+                        "key": "result",
+                        "status": "error",
+                        "detail": str(result.get("reason") or "未生成可用路线")[:400],
+                    }
+                )
+            else:
+                steps = [p for p in steps if p["key"] != "queue"]
+            record["planning_progress"] = steps[-12:]
             used_snapshot = (
                 ConstraintSnapshot.model_validate(result["constraint_snapshot"])
                 if isinstance(result.get("constraint_snapshot"), dict)

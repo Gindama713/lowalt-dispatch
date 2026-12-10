@@ -6,7 +6,7 @@ import hashlib
 import json
 import math
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Literal
 
@@ -216,16 +216,26 @@ def real_candidate_routes(
     *,
     budget_total_s: float = 42.0,
     snapshot: ConstraintSnapshot | None = None,
+    on_progress=None,
 ):
     from planner.real import plan_real_route
     from services.assistant.osm_obstacles import fetch_obstacles
     from services.assistant.route_weather import assess_route_weather
+
+    progress = []
+
+    def report(key, status, detail, **refs):
+        step = {"key": key, "status": status, "detail": detail, "at": datetime.now(UTC).isoformat(), **refs}
+        progress[:] = [p for p in progress if p["key"] != key] + [step]
+        if on_progress is not None:
+            on_progress(list(progress))
 
     if not math.isfinite(budget_total_s) or budget_total_s <= 0:
         raise ValueError("真实航线总时间预算必须为有限正数")
     start = (body.origin.lng, body.origin.lat)
     goal = (body.destination.lng, body.destination.lat)
 
+    report("airspace", "running", "加载本次空域约束，核对限制区来源与时效")
     bound_snapshot = (
         snapshot.for_schedule(body.scheduled_for)
         if snapshot is not None
@@ -255,11 +265,25 @@ def real_candidate_routes(
     airspace_store.save(bound_snapshot, set_active=promote_active)
     exclusions = bound_snapshot.to_exclusions_fc(scheduled_for=body.scheduled_for)
     enforced_zones = [z for z in bound_snapshot.zones if z.participates_in_avoidance]
+    report(
+        "airspace",
+        "completed",
+        f"已绑定 {bound_snapshot.snapshot_id}；{len(enforced_zones)} 个参与避让区域；官方空域仍待核对",
+        snapshot_id=bound_snapshot.snapshot_id,
+        enforced_zone_ids=bound_snapshot.enforced_zone_ids,
+    )
 
     # Leave the rest of the caller budget for rasterization and search.
     fetch_budget = min(18.0, max(1.0, budget_total_s * 0.45))
+    report("buildings", "running", "获取同一城区的建筑与道路快照；缓存可用时直接复用")
     dataset = fetch_obstacles(start, goal, margin_m=1000, budget_s=fetch_budget, max_workers=2)
     metadata = dict(dataset["metadata"])
+    report(
+        "buildings",
+        "completed",
+        f"已读取 {metadata.get('building_count', 0)} 栋建筑；来源：{metadata.get('source', 'OSM')}",
+        scene_id=metadata.get("scene_id"),
+    )
 
     # Coarse resolutions (20/30 m) carry a larger half-cell margin, so dense
     # urban corridors can be sealed even when a 10 m grid is traversable. That is
@@ -285,6 +309,7 @@ def real_candidate_routes(
                 }
             )
             continue
+        report("search", "running", f"以 {resolution:g} m 栅格执行 A* 建筑与限制区避让搜索；不是飞行指令")
         attempt = plan_real_route(
             start,
             goal,
@@ -315,6 +340,17 @@ def real_candidate_routes(
         result = attempt
 
     found = bool(result["found"])
+    report(
+        "search",
+        "completed" if found else "error",
+        f"搜索展开 {result['nodes_expanded']} 个节点；"
+        + (
+            f"生成 {len(result['waypoints'])} 个航点"
+            if found
+            else str(result.get("reason") or "未找到可行通道")
+        ),
+    )
+    report("check", "running", "对实际航段进行独立空域复核，读取连续建筑净空检查结论")
     # Independent airspace check against the exact bound snapshot (separate from geometric generation).
     if found:
         airspace_check = check_route_against_snapshot(
@@ -402,6 +438,13 @@ def real_candidate_routes(
         "只验证所下载建筑足迹的水平避障；未验证地形、电线、塔吊、移动障碍和垂直航路。",
         "道路来自 OSM，仅作地理参照，未视作获准飞行走廊。",
     ]
+    report(
+        "check",
+        "completed" if found else "error",
+        str(airspace_check.get("verdict_label") or airspace_check["status"])
+        + f"；建筑连续净空：{result.get('continuous_clearance_verified', False)}",
+    )
+    report("weather", "running", "评估实际路线沿途天气、风向和能耗；缺失数据保持未知")
     weather = (
         assess_route_weather(
             result["waypoints"],
@@ -419,6 +462,11 @@ def real_candidate_routes(
         }
     )
     warnings += weather.get("warnings", [])
+    report(
+        "weather",
+        "completed" if weather.get("status") == "ok" else "unavailable",
+        f"沿线天气：{weather.get('status', 'unavailable')}；能耗：{(weather.get('energy') or {}).get('status', 'unavailable')}；未做风场几何寻路优化",
+    )
     signature = hashlib.sha256(
         json.dumps(
             [
@@ -498,7 +546,15 @@ def real_candidate_routes(
         if bound_snapshot.source_status == "unavailable"
         else "未导入空域边界；官方空域未接入"
     )
+    report(
+        "result",
+        "completed" if found else "error",
+        "几何路线已生成；请查看约束与数据缺口，尚未下发"
+        if found
+        else "规划未生成可用路线，保留失败依据，未用直线代替",
+    )
     return {
+        "planning_progress": progress,
         "status": "ok" if found else "no_route",
         "frame": "WGS84",
         "alternatives": [

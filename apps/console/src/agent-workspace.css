@@ -1,0 +1,926 @@
+/* Flight intelligence surfaces share the portal theme; state colors remain semantic. */
+#root .agent-start-actions {
+  display: grid;
+  gap: 9px;
+  margin: 24px 0 18px;
+  text-align: left;
+}
+#root .agent-start-actions > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 13px;
+  border: 1px solid var(--agent-line);
+  border-radius: 12px;
+  color: var(--agent-accent);
+  background: var(--agent-paper);
+  transition:
+    border-color 180ms,
+    transform 180ms,
+    background 180ms;
+}
+#root .agent-start-actions > button > span {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+#root .agent-start-actions strong {
+  display: block;
+  color: var(--agent-ink);
+  font-size: 12px;
+  font-weight: 550;
+}
+#root .agent-start-actions small {
+  display: block;
+  margin-top: 4px;
+  font-size: 10px;
+  color: var(--agent-muted);
+}
+#root .agent-start-actions > button:not(:disabled):hover {
+  border-color: #a898d9;
+  transform: translateX(3px);
+  background: light-dark(#f7f5ff, #272339);
+}
+#root .agent-start-actions > button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#root .agent-capability-disclosure {
+  text-align: left;
+  padding: 11px 0;
+  border-block: 1px solid var(--agent-line);
+}
+#root .agent-capability-disclosure > summary {
+  font-size: 10px;
+  color: var(--agent-muted);
+  cursor: pointer;
+}
+#root
+  :is(
+    .assistant-panel,
+    .real-routing,
+    .planning-process,
+    .flight-timeline,
+    .route-evidence-callout
+  ) {
+  --agent-ink: light-dark(#23263b, #e9ebf6);
+  --agent-muted: light-dark(#73788e, #9da8c1);
+  --agent-line: light-dark(#e3e5ef, #ffffff16);
+  --agent-paper: light-dark(#fff, #181b29);
+  --agent-accent: light-dark(#6554cf, #b4a7ff);
+  --agent-green: light-dark(#23816f, #6dd9bd);
+  color: var(--agent-ink);
+}
+#root .agent-kicker {
+  display: block;
+  font: 500 9px/1.4 var(--mono, monospace);
+  letter-spacing: 1.7px;
+  color: var(--agent-muted);
+  margin-bottom: 5px;
+}
+#root .assistant-panel {
+  border: 1px solid var(--agent-line);
+  border-radius: 20px;
+  background: var(--agent-paper);
+  box-shadow:
+    0 24px 90px #12142626,
+    0 0 0 5px #8580ad08;
+}
+#root .assistant-heading {
+  padding: 20px;
+  background: linear-gradient(
+    120deg,
+    light-dark(#f6f4ff, #252239),
+    transparent
+  );
+  border-color: var(--agent-line);
+}
+#root .assistant-brand-icon {
+  width: 42px;
+  height: 42px;
+  border: 1px solid #a090e64a;
+  background: linear-gradient(135deg, #7260cf, #494b86);
+  color: #fff;
+  box-shadow: 0 5px 18px #6c56ce25;
+}
+#root .assistant-heading h2 {
+  color: var(--agent-ink);
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: 0.2px;
+}
+#root .assistant-heading h2 span {
+  color: var(--agent-accent);
+  background: light-dark(#eeeafa, #302943);
+  border-color: #a79ac633;
+  font-size: 8px;
+}
+#root .assistant-eyebrow {
+  font-size: 8px;
+  color: var(--agent-muted);
+  letter-spacing: 1.5px;
+}
+#root .assistant-connection {
+  padding: 10px 20px;
+  font-size: 10px;
+  color: var(--agent-muted);
+  background: transparent;
+  border-color: var(--agent-line);
+}
+#root .assistant-connection.online > i {
+  background: var(--agent-green);
+  box-shadow: 0 0 0 3px #47ac9020;
+}
+#root .agent-context-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--agent-line);
+  color: var(--agent-muted);
+  font-size: 10px;
+}
+#root .agent-context-strip span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+#root .agent-context-strip code {
+  font: 9px var(--mono, monospace);
+  letter-spacing: 0.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#root .assistant-conversation {
+  padding-inline: 18px;
+  background: linear-gradient(
+    180deg,
+    light-dark(#f8f9fd, #141722),
+    var(--agent-paper) 280px
+  );
+  scrollbar-width: thin;
+}
+#root .assistant-welcome {
+  padding-top: 30px;
+}
+#root .assistant-welcome h3 {
+  font-size: 23px;
+  line-height: 1.5;
+  letter-spacing: -0.6px;
+  font-weight: 650;
+  color: var(--agent-ink);
+}
+#root .assistant-welcome > p {
+  font-size: 12px;
+  color: var(--agent-muted);
+}
+#root .assistant-message {
+  border-color: var(--agent-line);
+}
+#root .assistant-message.user {
+  padding: 14px 16px;
+  border: 1px solid #a699d330;
+  border-radius: 14px 14px 4px 14px;
+  background: light-dark(#f0edf9, #272339);
+  margin-block: 16px;
+}
+#root .assistant-message-role {
+  color: var(--agent-accent);
+  font-size: 11px;
+}
+#root .assistant-message-role > span {
+  font-size: 8px;
+  color: var(--agent-muted);
+}
+#root .assistant-message-text {
+  color: var(--agent-ink);
+  font-size: 13px;
+  line-height: 1.85;
+}
+#root .assistant-composer-wrap {
+  border-color: var(--agent-line);
+  background: var(--agent-paper);
+  padding: 14px 16px;
+}
+#root .assistant-composer {
+  border: 1px solid #a297c94d;
+  border-radius: 13px;
+  background: light-dark(#f8f9fd, #202335);
+  padding: 8px;
+  box-shadow: 0 3px 12px #1b194608;
+}
+#root .assistant-composer:focus-within {
+  border-color: var(--agent-accent);
+  box-shadow: 0 0 0 3px #9780e51a;
+}
+#root .assistant-composer textarea {
+  background: transparent;
+  border: 0;
+  color: var(--agent-ink);
+  font-size: 12px;
+  line-height: 1.6;
+}
+#root .assistant-composer textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+#root .assistant-composer button[type="submit"] {
+  border-radius: 10px;
+  background: linear-gradient(135deg, #7561d5, #504cb2);
+  color: #fff;
+  box-shadow: 0 4px 10px #6752be22;
+}
+#root .assistant-tool-process {
+  padding: 16px;
+  border: 1px solid var(--agent-line);
+  border-radius: 14px;
+  background: var(--agent-paper);
+  box-shadow: 0 4px 16px #23274505;
+}
+#root .assistant-tool-process > header {
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--agent-line);
+}
+#root .tool-process-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+#root .tool-process-title > svg {
+  color: var(--agent-accent);
+}
+#root .tool-process-title strong {
+  font-size: 12px;
+}
+#root .tool-process-title .agent-kicker {
+  font-size: 8px;
+  margin-bottom: 3px;
+}
+#root .assistant-tool-process > header > small {
+  font: 9px var(--mono);
+  background: light-dark(#f0eef8, #2c2940);
+  color: var(--agent-accent);
+  padding: 5px 7px;
+  border-radius: 6px;
+}
+#root .assistant-tool-process li {
+  position: relative;
+  gap: 11px;
+  margin: 0;
+  padding-top: 15px;
+}
+#root .assistant-tool-process li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  width: 1px;
+  background: var(--agent-line);
+  left: 13px;
+  top: 42px;
+  bottom: -15px;
+}
+#root .tool-step-number {
+  width: 27px;
+  height: 27px;
+  border-radius: 9px;
+  font: 10px var(--mono);
+  border-color: var(--agent-line);
+  color: var(--agent-muted);
+  background: light-dark(#f8f9fd, #222637);
+}
+#root .assistant-tool-process li[data-state="completed"] .tool-step-number {
+  color: var(--agent-green);
+  background: light-dark(#eef8f4, #1e3433);
+  border-color: #55ae8d33;
+}
+#root .assistant-tool-process li[data-state="running"] .tool-step-number {
+  color: var(--agent-accent);
+  border-color: #a089e6;
+  box-shadow: 0 0 0 4px #a089e612;
+}
+#root .assistant-tool-process li[data-state="warning"] .tool-step-number {
+  color: light-dark(#a26a28, #e4b779);
+  background: light-dark(#fff7eb, #3a3027);
+}
+#root .assistant-tool-process li > div {
+  padding-bottom: 13px;
+  border-bottom: 0;
+}
+#root .assistant-tool-process li header strong {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+#root .assistant-tool-process li header small {
+  color: var(--agent-muted);
+  font: 9px var(--mono);
+}
+#root .assistant-tool-process li p {
+  margin: 7px 0;
+  color: var(--agent-muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+#root .tool-step-source {
+  display: block;
+  color: var(--agent-green);
+  font-size: 10px;
+}
+#root .assistant-tool-process details {
+  padding-top: 7px;
+}
+#root .assistant-tool-process pre {
+  padding: 12px;
+  background: light-dark(#f5f6fa, #10131e);
+  border: 1px solid var(--agent-line);
+  border-radius: 8px;
+}
+#root .assistant-response-block {
+  border-color: var(--agent-line);
+  border-radius: 14px;
+  background: var(--agent-paper);
+  box-shadow: 0 3px 12px #1b254504;
+}
+#root .assistant-metric-grid dd {
+  color: var(--agent-ink);
+  font-size: 27px;
+}
+#root .assistant-intake-receipt {
+  border-radius: 14px;
+  border-color: #639d9b44;
+  background: light-dark(#f1f8f6, #1d2e30);
+  padding: 16px;
+}
+#root .assistant-intake-receipt > strong {
+  color: var(--agent-green);
+}
+#root .real-routing {
+  border: 1px solid var(--agent-line);
+  border-radius: 16px;
+  background: var(--agent-paper);
+  box-shadow: 0 14px 40px #10152a22;
+}
+#root .real-routing-header {
+  background: #202236;
+  padding: 5px 7px;
+}
+#root .real-routing-header strong {
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: 0.4px;
+}
+#root .real-routing-body {
+  padding: 16px;
+  scrollbar-width: thin;
+}
+#root .routing-mission-brief {
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--agent-line);
+}
+#root .routing-mission-brief header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+#root .routing-mission-brief header > small {
+  font: 9px var(--mono);
+  color: var(--agent-muted);
+}
+#root .routing-mission-brief > div {
+  position: relative;
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  margin-top: 13px;
+}
+#root .routing-mission-brief > div:first-of-type::after {
+  content: "";
+  position: absolute;
+  top: 28px;
+  bottom: -16px;
+  left: 12px;
+  width: 1px;
+  background: linear-gradient(#69b9a2, #ad9cdb);
+}
+#root .routing-stop {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 8px;
+  flex: none;
+  font-size: 10px;
+  font-weight: 600;
+}
+#root .routing-stop.origin {
+  color: var(--agent-green);
+  background: light-dark(#eaf6f0, #223a34);
+}
+#root .routing-stop.destination {
+  color: var(--agent-accent);
+  background: light-dark(#f0ecfa, #302a46);
+}
+#root .routing-mission-brief p {
+  margin: 0;
+  min-width: 0;
+}
+#root .routing-mission-brief p strong {
+  display: block;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+#root .routing-mission-brief p small {
+  display: block;
+  font: 9px/1.7 var(--mono);
+  color: var(--agent-muted);
+}
+#root .routing-mission-brief footer {
+  display: flex;
+  gap: 6px;
+  margin-top: 14px;
+}
+#root .routing-mission-brief footer span {
+  font-size: 9px;
+  padding: 3px 7px;
+  border: 1px solid var(--agent-line);
+  border-radius: 5px;
+  color: var(--agent-muted);
+}
+#root .routing-source-disclosure {
+  margin: 12px 0 18px;
+  padding: 10px;
+  border-radius: 9px;
+  background: light-dark(#f6f7fb, #202330);
+}
+#root .routing-source-disclosure p {
+  color: var(--agent-muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+#root .real-routing :is(input, select) {
+  border-color: var(--agent-line);
+  border-radius: 9px;
+  background: light-dark(#fafbfe, #202331);
+  color: var(--agent-ink);
+  padding: 10px;
+}
+#root .real-routing-body > label {
+  display: block;
+  margin-top: 14px;
+  color: var(--agent-muted);
+  font-size: 11px;
+}
+#root .real-routing-body > button {
+  border: 0;
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 10px;
+  background: linear-gradient(120deg, #7461cf, #504fa7);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 550;
+}
+#root .real-routing-body > a {
+  color: var(--agent-accent);
+  font-size: 10px;
+}
+#root .route-evidence-callout {
+  border-radius: 14px;
+  border-color: var(--agent-line);
+  border-top: 3px solid #9582d5;
+  background: var(--agent-paper);
+  box-shadow: 0 12px 40px #0e142526;
+}
+#root .flight-timeline {
+  padding: 18px 20px;
+  border-top: 1px solid var(--agent-line);
+  background: linear-gradient(
+    115deg,
+    light-dark(#f6f5fc, #202033),
+    var(--agent-paper) 65%
+  );
+}
+#root .flight-timeline header {
+  margin-bottom: 14px;
+  color: var(--agent-muted);
+  font-size: 11px;
+}
+#root .flight-timeline header > strong {
+  color: var(--agent-ink);
+  font-size: 13px;
+}
+#root .flight-timeline .flight-eyebrow {
+  display: block;
+  margin: 0 0 6px;
+  font: 8px var(--mono);
+  letter-spacing: 1.7px;
+  color: var(--agent-muted);
+}
+#root .flight-timeline-controls button {
+  border-radius: 9px;
+  border-color: var(--agent-line);
+  padding: 9px;
+  background: var(--agent-paper);
+  color: var(--agent-accent);
+}
+#root .flight-timeline-controls button:first-child {
+  background: #6656bf;
+  border-color: #6656bf;
+  color: white;
+}
+#root .flight-timeline time {
+  font: 500 18px/1.3 var(--mono);
+  letter-spacing: -0.5px;
+  color: var(--agent-ink);
+}
+#root .flight-timeline time small {
+  margin-top: 3px;
+  font-size: 10px;
+  letter-spacing: 0;
+  color: var(--agent-muted);
+}
+#root .flight-timeline input[type="range"] {
+  accent-color: #8e7bd4;
+  height: 5px;
+  cursor: pointer;
+}
+#root .flight-timeline-status {
+  padding-top: 12px;
+  margin-top: 13px;
+  border-top: 1px solid var(--agent-line);
+  font: 10px/1.7 var(--mono);
+  color: var(--agent-muted);
+}
+#root .flight-timeline[data-playing="true"] time {
+  color: var(--agent-green);
+}
+#root .flight-timeline[data-playing="true"] button:first-child {
+  box-shadow: 0 0 0 4px #9f89de1a;
+}
+#root :is(.assistant-panel, .real-routing, .flight-timeline) :focus-visible {
+  outline: 2px solid var(--agent-accent);
+  outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  #root .assistant-panel {
+    left: 8px;
+    right: 8px;
+    top: 68px;
+    bottom: 8px;
+    width: auto;
+    border-radius: 16px;
+  }
+  #root .assistant-heading {
+    padding: 15px;
+  }
+  #root .assistant-conversation {
+    padding-inline: 12px;
+  }
+  #root .assistant-tool-process {
+    padding: 13px;
+  }
+  #root .agent-context-strip {
+    padding-inline: 15px;
+  }
+  #root .real-routing-body {
+    padding: 13px;
+  }
+  #root .flight-timeline {
+    padding: 14px 12px;
+  }
+  #root .flight-timeline header {
+    gap: 10px;
+  }
+  #root .flight-timeline time {
+    font-size: 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .agent-start-actions > button {
+    transition: none;
+  }
+  #root .agent-start-actions > button:not(:disabled):hover {
+    transform: none;
+  }
+  #root
+    :is(.assistant-panel, .real-routing, .planning-process, .flight-timeline) {
+    scroll-behavior: auto;
+  }
+}
+
+/* The map instrument is flush with its chrome rather than a card inside a card. */
+#root .route-cockpit.real-routing {
+  width: min(392px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  border-color: #aaa4c34d;
+  border-radius: 17px;
+  box-shadow: 0 18px 48px #080e2538;
+}
+#root .route-cockpit .real-routing-header {
+  padding: 7px 9px;
+  background: #1b2030;
+  border-bottom: 1px solid #ffffff0e;
+}
+#root .route-cockpit .real-routing-grip {
+  gap: 11px;
+}
+#root .route-cockpit .real-routing-grip > svg {
+  width: 14px;
+  color: #8c93ab;
+}
+#root .route-panel-title {
+  text-align: left;
+}
+#root .route-panel-title small {
+  display: block;
+  margin-bottom: 4px;
+  font: 8px var(--mono, monospace);
+  letter-spacing: 1.7px;
+  color: #9297b0;
+}
+#root .route-cockpit .route-panel-title strong {
+  display: block;
+  font-size: 14px;
+  color: #e3e6f2;
+  font-weight: 500;
+  letter-spacing: 1px;
+}
+#root .route-cockpit .real-routing-reset {
+  color: #a6adc4;
+  border-left: 1px solid #ffffff0d;
+  border-radius: 0;
+}
+#root .route-cockpit .real-routing-body > .planning-process {
+  margin: -16px -16px 17px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset 0 -1px #ffffff10;
+}
+#root .map-panel > .map-stage:has(.route-cockpit .planning-process) {
+  min-height: 460px;
+}
+@media (max-width: 600px) {
+  #root .route-cockpit.real-routing {
+    width: min(360px, calc(100% - 70px));
+  }
+  #root .route-cockpit .real-routing-body > .planning-process {
+    margin: -13px -13px 16px;
+  }
+  #root .map-panel > .map-stage:has(.route-cockpit .planning-process) {
+    min-height: 520px;
+  }
+}
+
+#root .route-cockpit .real-routing-header {
+  height: 60px;
+  box-sizing: border-box;
+}
+#root
+  .route-cockpit
+  .real-routing-header
+  :is(.real-routing-grip, .real-routing-reset) {
+  min-height: 0;
+  padding-block: 3px;
+}
+#root .route-panel-title small {
+  line-height: 1.2;
+}
+#root .route-cockpit .route-panel-title strong {
+  line-height: 1.3;
+}
+
+#root .route-cockpit .real-routing-body[hidden] {
+  display: none;
+}
+#root .route-panel-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  padding: 9px 15px;
+  border-block: 1px solid var(--agent-line);
+  background: var(--agent-paper);
+}
+#root .route-panel-actions button {
+  display: block;
+  flex: 1;
+  width: auto;
+  margin: 0;
+  padding: 9px 7px;
+  border: 1px solid var(--agent-line);
+  border-radius: 8px;
+  color: var(--agent-accent);
+  background: transparent;
+  font-size: 11px;
+  cursor: pointer;
+}
+#root .route-panel-actions button:last-child:not(:first-child) {
+  background: #6555bb;
+  color: white;
+  border-color: #6555bb;
+}
+#root .route-outcome {
+  padding: 15px 18px;
+  flex: none;
+  background: var(--agent-paper);
+}
+#root .route-outcome header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+#root .route-outcome header strong {
+  font-size: 14px;
+  color: var(--agent-ink);
+}
+#root .route-outcome-tag {
+  font-size: 9px;
+  border: 1px solid var(--agent-line);
+  padding: 4px 6px;
+  border-radius: 5px;
+  color: var(--agent-muted);
+}
+#root .route-outcome-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 17px 0 12px;
+  gap: 12px;
+}
+#root .route-outcome-metrics dt {
+  color: var(--agent-muted);
+  font-size: 10px;
+  margin-bottom: 6px;
+}
+#root .route-outcome-metrics dd {
+  margin: 0;
+  font: 500 23px/1.2 var(--mono);
+  letter-spacing: -1px;
+  color: var(--agent-ink);
+}
+#root .route-outcome-metrics small {
+  display: inline;
+  margin: 0 0 0 4px;
+  font-size: 9px;
+  letter-spacing: 0;
+  color: var(--agent-muted);
+}
+#root .route-outcome .route-outcome-basis {
+  margin: 7px 0;
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--agent-muted);
+}
+#root .route-outcome .route-outcome-verdict {
+  margin: 9px 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--agent-green);
+}
+#root .route-outcome .route-gap-list {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid light-dark(#d7b78e44, #dbb77b33);
+  border-radius: 8px;
+  background: light-dark(#fff9f0, #332b25);
+}
+#root .route-gap-list > summary {
+  min-height: 0;
+  color: light-dark(#936329, #d9b782);
+  font-size: 10px;
+  line-height: 1.7;
+  cursor: pointer;
+}
+#root .route-gap-list ul {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 170px;
+  overflow: auto;
+}
+#root .route-gap-list li {
+  border-top: 1px solid #cba66c22;
+  padding-top: 8px;
+}
+#root .route-gap-list li strong {
+  font-size: 11px;
+}
+#root .route-gap-list li p {
+  margin: 6px 0 10px;
+  font-size: 10px;
+  line-height: 1.7;
+  color: var(--agent-muted);
+}
+#root .route-cockpit[data-collapsed="true"] {
+  max-height: calc(100% - 24px);
+}
+#root .planning-map-caption {
+  position: absolute;
+  z-index: 24;
+  top: 14px;
+  left: 425px;
+  right: 250px;
+  display: flex;
+  gap: 8px;
+  padding: 12px 15px;
+  border: 1px solid #b4a6df44;
+  border-radius: 11px;
+  color: #e7e3f2;
+  background: #1c2231ed;
+  box-shadow: 0 8px 24px #08102122;
+  pointer-events: auto;
+}
+#root .planning-map-caption > div {
+  min-width: 0;
+}
+#root .planning-map-caption strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 550;
+}
+#root .planning-map-caption span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 6px;
+  color: #a7b1c8;
+  font-size: 10px;
+  line-height: 1.6;
+}
+#root .planning-map-caption small {
+  display: block;
+  margin-top: 5px;
+  font-size: 9px;
+  color: #d1b98c;
+}
+#root .planning-map-caption button {
+  flex: none;
+  align-self: flex-start;
+  margin-left: auto;
+  border: 0;
+  color: #c7bedb;
+  background: none;
+  padding: 3px 6px;
+  font-size: 17px;
+  cursor: pointer;
+}
+@media (max-width: 900px) {
+  #root .planning-map-caption {
+    top: auto;
+    left: 12px;
+    right: 65px;
+    bottom: 65px;
+  }
+}
+@media (max-width: 600px) {
+  #root .route-cockpit:not([data-collapsed="true"]) {
+    max-height: calc(100% - 120px);
+  }
+  #root .route-outcome {
+    padding: 13px;
+  }
+  #root .route-outcome-metrics {
+    gap: 8px;
+  }
+  #root .route-outcome-metrics dd {
+    font-size: 20px;
+  }
+}
+
+#root .route-outcome {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+#root .route-outcome-verdict[data-verdict="unknown"] {
+  color: light-dark(#9b7439, #d4b077);
+}
+#root .route-outcome-verdict[data-verdict="conflict"] {
+  color: light-dark(#b24b5b, #f49ba9);
+}
+
+#root .route-cockpit .route-outcome .route-gap-list {
+  padding: 0 9px;
+}
+#root .route-cockpit .route-outcome .route-gap-list > summary {
+  color: light-dark(#936329, #d9b782);
+  min-height: 44px;
+  font-size: 11px;
+}
+#root .route-cockpit .route-outcome-metrics {
+  margin-top: 12px;
+  margin-bottom: 8px;
+}
+#root .route-cockpit .route-outcome .route-outcome-basis {
+  margin-block: 4px;
+}
+#root .route-cockpit .route-outcome .route-outcome-verdict {
+  margin-block: 5px;
+}

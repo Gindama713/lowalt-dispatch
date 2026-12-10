@@ -475,60 +475,76 @@
   white-space: pre-wrap;
   line-height: 1.55;
 }
-.assistant-traces {
-  margin: 0 0 13px;
-  background: #f5f7f9;
-  border: 1px solid #d6d8e0;
-  border-radius: 6px;
-  padding: 3px 8px;
+.assistant-tool-process {
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
 }
-.assistant-traces details + details {
-  border-top: 1px solid #d7d7e044;
-}
-.assistant-traces summary {
-  list-style: none;
+.assistant-tool-process header {
   display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 0;
-  font-size: 9px;
-  color: light-dark(#5b6f71, #b8cacb);
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: baseline;
+}
+.assistant-tool-process header small,
+.tool-step-source {
+  color: var(--muted);
+  font-size: 10px;
+}
+.assistant-tool-process ol {
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+}
+.assistant-tool-process li {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+.tool-step-number {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: #8c79cc;
+  font-size: 11px;
+}
+.assistant-tool-process li > div {
+  min-width: 0;
+  flex: 1;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.assistant-tool-process li[data-state="warning"] .tool-step-number {
+  color: #bd8547;
+}
+.assistant-tool-process li p,
+.assistant-tool-process > p {
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.assistant-tool-process details {
+  margin-top: 8px;
+}
+.assistant-tool-process summary {
+  font-size: 10px;
   cursor: pointer;
+  color: var(--muted);
 }
-.assistant-traces summary::-webkit-details-marker {
-  display: none;
-}
-.assistant-traces summary > svg:first-child {
-  color: light-dark(#4b8166, #b1d3c2);
-}
-.assistant-traces summary > small {
-  font: 7px var(--mono);
-  margin-left: auto;
-  color: light-dark(#586774, #b7c3cd);
-}
-.assistant-traces summary > svg:last-child {
-  color: light-dark(#586774, #b7c3cd);
-}
-.assistant-traces details[open] summary > svg:last-child {
-  transform: rotate(180deg);
-}
-.assistant-traces details > p {
-  font-size: 8px;
-  line-height: 1.7;
-  color: light-dark(#596a73, #b7c5cc);
-  margin-bottom: 7px;
-}
-.assistant-traces pre {
-  background: #f6f8fa;
-  padding: 9px;
-  font: 8px/1.6 var(--mono);
-  color: light-dark(#576a75, #b6c5cd);
+.assistant-tool-process pre {
+  max-height: 220px;
   overflow: auto;
-  max-height: 150px;
-  border-radius: 4px;
-  margin: 0 0 8px;
-  white-space: pre;
-  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 10px;
 }
 .assistant-message-foot {
   display: flex;

@@ -3,6 +3,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { readPresentation } from "../src/assistant/presentation";
+import { toolSummary } from "../src/assistant/toolSummary";
+import { routeGaps } from "../src/RouteOutcome";
+import type { RoutingResult } from "../src/RealRouting";
+import {
+  readPlanningResponse,
+  readPlanningSteps,
+} from "../src/PlanningProgress";
 
 function routeBbox(
   origin: [number, number],
@@ -170,6 +177,76 @@ test("route evidence rejects malformed actions", () => {
       })?.blocks ?? [],
     ).toHaveLength(0);
   }
+});
+
+test("tool summaries and named gaps keep unknown evidence explicit", () => {
+  const geo = toolSummary({
+    id: "g",
+    name: "resolve_real_place",
+    status: "completed",
+    result: { status: "ok", name: "测试校区", point: [115.83, 28.7] },
+  });
+  expect(geo).toContain("测试校区");
+  expect(geo).toContain("115.830000, 28.700000");
+  expect(
+    toolSummary({
+      id: "g",
+      name: "resolve_real_place",
+      status: "completed",
+      result: { status: "unavailable", point: [0, 0], reason: "尚未确认地点" },
+    }),
+  ).toBe("尚未确认地点");
+  const gaps = routeGaps({
+    weather: {
+      status: "unavailable",
+      warnings: ["天气不在覆盖范围"],
+      energy: { status: "unavailable", reason: "缺少标定机型" },
+    },
+    airspace_check: { passed_known_snapshot: null, verdict_label: "空域未知" },
+  } as unknown as RoutingResult);
+  expect(gaps.find((g) => g.key === "weather")?.impact).toContain(
+    "天气不在覆盖范围",
+  );
+  expect(gaps.find((g) => g.key === "energy")?.impact).toBe("缺少标定机型");
+  expect(gaps.find((g) => g.key === "airspace")?.impact).toBe("空域未知");
+});
+
+test("planning stream preserves actual steps and rejects incomplete results", async () => {
+  const steps = [{ key: "search", status: "running", detail: "正在搜索" }];
+  const packets = [
+    { type: "progress", steps },
+    { type: "result", result: { status: "ok", route: null } },
+  ];
+  const encoded = new TextEncoder().encode(
+    packets.map((p) => JSON.stringify(p)).join("\n") + "\n",
+  );
+  const stream = new ReadableStream({
+    start(controller) {
+      for (let i = 0; i < encoded.length; i += 7)
+        controller.enqueue(encoded.slice(i, i + 7));
+      controller.close();
+    },
+  });
+  const observed: unknown[] = [];
+  const result = await readPlanningResponse(
+    new Response(stream, {
+      headers: { "Content-Type": "application/x-ndjson" },
+    }),
+    (p) => observed.push(p),
+  );
+  expect(observed).toEqual([steps]);
+  expect(result.status).toBe("ok");
+  await expect(
+    readPlanningResponse(
+      new Response(JSON.stringify(packets[0]) + "\n", {
+        headers: { "Content-Type": "application/x-ndjson" },
+      }),
+      () => {},
+    ),
+  ).rejects.toThrow("提前结束");
+  expect(
+    readPlanningSteps([{ key: "search", status: "completed", detail: {} }]),
+  ).toEqual([]);
 });
 
 test("Agent waypoint action highlights its building and seeks the same mission; old route actions disable", async ({
@@ -544,6 +621,8 @@ test("full mission -> conflict -> hidden-layer replan detour -> agent audit -> e
   );
 
   // 4. Click 1-click corridor restriction zone generator -> flags v1 conflict in RED!
+  await expect(panel).toHaveAttribute("data-collapsed", "true");
+  await panel.getByTestId("route-panel-toggle").click();
   await panel.getByTestId("simulate-corridor-zone").click();
   await expect(page.locator(".geo-airspace-label")).toHaveCount(1);
   await expect(page.locator(".geo-airspace-label")).toContainText("演练");
@@ -573,6 +652,70 @@ test("full mission -> conflict -> hidden-layer replan detour -> agent audit -> e
   await expect(panel.getByTestId("route-version-comparison")).toContainText(
     "路线版本对比：v1 → v2",
   );
+  await expect(panel).toHaveAttribute("data-collapsed", "true");
+  await expect(panel.getByTestId("outcome-duration")).toContainText(/\d/);
+  await expect(
+    panel.getByRole("region", { name: "当前路线结果" }),
+  ).toContainText("沿线天气");
+  await panel.screenshot({
+    path: resolve("../../logs/route-outcome-desktop.png"),
+  });
+  await panel.getByTestId("route-panel-toggle").click();
+  const planProcess = panel.getByRole("region", { name: "航线规划过程" });
+  await expect(planProcess).toContainText("搜索避障航线");
+  await expect(planProcess).toContainText("复核实际航段");
+  await expect(planProcess).toContainText("发布规划结果");
+  await expect(
+    planProcess.locator(".process-instrument circle[data-segment-state]"),
+  ).toHaveCount(6);
+  await expect(planProcess).toContainText("待处理缺口");
+  await expect(planProcess.locator('li[data-state="running"]')).toHaveCount(0);
+  await planProcess.locator("summary").scrollIntoViewIfNeeded();
+  // Nested scroll borders can round by a fraction of a CSS pixel.
+  await expect(planProcess.locator("summary")).toBeInViewport({ ratio: 0.95 });
+  await planProcess.screenshot({
+    path: resolve("../../logs/planning-process-desktop.png"),
+  });
+  await panel.screenshot({
+    path: resolve("../../logs/route-cockpit-desktop.png"),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(planProcess.locator(".planning-current")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await panel.screenshot({
+    path: resolve("../../logs/route-cockpit-mobile.png"),
+  });
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await planProcess
+    .getByRole("button", { name: "地图查看绑定空域约束" })
+    .click();
+  await expect(panel).toHaveAttribute("data-collapsed", "true");
+  await expect(page.locator(".geo-map")).toHaveAttribute(
+    "data-planning-phase",
+    "airspace",
+  );
+  await expect(page.locator(".geo-map")).toHaveAttribute(
+    "data-planning-features",
+    "1",
+  );
+  await page.screenshot({
+    path: resolve("../../logs/planning-map-airspace.png"),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "退出规划阶段查看" }).click();
+  await expect(page.locator(".geo-map")).toHaveAttribute(
+    "data-planning-features",
+    "0",
+  );
+  await panel.getByTestId("route-panel-toggle").click();
+  await page.screenshot({
+    path: resolve("../../logs/agent-route-design.png"),
+    fullPage: true,
+  });
   await expect(panel.getByTestId("airspace-check-summary")).toContainText(
     "通过本次已知区域检查",
   );

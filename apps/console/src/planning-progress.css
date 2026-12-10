@@ -1,0 +1,447 @@
+/* One planning instrument, shared by the map and the Agent receipt. */
+#root .planning-process {
+  --process-ink: #edf0fa;
+  --process-muted: #919bb3;
+  --process-line: #ffffff12;
+  --process-teal: #85d4bd;
+  --process-violet: #b5a3ee;
+  position: relative;
+  margin: 14px 0;
+  padding: 19px 18px 15px;
+  overflow: hidden;
+  border: 1px solid #b9afe22b;
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse at 100% 0%, #51447328, transparent 62%), #1b2030;
+  color: var(--process-ink);
+  box-shadow: 0 10px 26px #0a102119;
+  font-size: 12px;
+}
+#root .planning-process::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 20px;
+  right: 20px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #c9b8ff88, transparent);
+}
+#root .planning-process > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 9px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--process-line);
+}
+#root .planning-process .agent-kicker {
+  color: #9d9ab7;
+  font: 9px/1.4 var(--mono, monospace);
+  letter-spacing: 1.8px;
+  margin: 0 0 7px;
+}
+#root .planning-process > header strong {
+  display: block;
+  font-size: 13px;
+  letter-spacing: 0.4px;
+  font-weight: 550;
+}
+#root .planning-process > header > small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #c3c5d9;
+  font-size: 10px;
+  white-space: nowrap;
+  border: 1px solid #ffffff15;
+  background: #ffffff04;
+  padding: 5px 7px;
+  border-radius: 5px;
+}
+#root .planning-process header small i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--process-teal);
+  box-shadow: 0 0 6px #85d4bd33;
+}
+#root .planning-process[data-current-state="error"] header small i {
+  background: #e1b37c;
+}
+#root .planning-process .planning-current {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 21px 0 17px;
+  margin: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+#root .process-result-copy {
+  min-width: 0;
+  flex: 1;
+}
+#root .process-caption {
+  color: var(--process-muted);
+  font: 8px var(--mono, monospace);
+  letter-spacing: 1.4px;
+  display: block;
+  margin-bottom: 9px;
+}
+#root .process-result-copy > strong {
+  display: block;
+  color: var(--process-ink);
+  font-size: 19px;
+  line-height: 1.4;
+  letter-spacing: -0.5px;
+  font-weight: 550;
+}
+#root .process-result-copy > p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.75;
+  color: var(--process-muted);
+}
+#root .process-instrument {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+#root .process-instrument > svg:first-child {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #ffffff10;
+}
+#root .process-instrument .instrument-guide {
+  stroke: #ffffff08;
+  stroke-width: 0.6;
+  stroke-dasharray: 1 4;
+}
+#root .process-instrument circle[data-segment-state] {
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+#root .process-instrument circle[data-segment-state="completed"] {
+  stroke: var(--process-teal);
+}
+#root .process-instrument circle[data-segment-state="running"] {
+  stroke: var(--process-violet);
+  animation: process-glow 1.6s ease-in-out infinite alternate;
+}
+#root
+  .process-instrument
+  circle:is([data-segment-state="error"], [data-segment-state="unavailable"]) {
+  stroke: #d6ac77;
+}
+#root .process-instrument .instrument-inner {
+  stroke: #b5a3ee20;
+  stroke-width: 0.6;
+}
+#root .process-instrument > svg:last-child {
+  color: var(--process-violet);
+}
+#root .process-outcomes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 13px 0 16px;
+  border-bottom: 1px solid var(--process-line);
+}
+#root .process-outcomes > div {
+  padding-left: 13px;
+  border-left: 1px solid var(--process-line);
+}
+#root .process-outcomes > div:first-child {
+  padding-left: 0;
+  border: 0;
+}
+#root .process-outcomes strong {
+  display: block;
+  font: 500 22px/1.2 var(--mono, monospace);
+  color: #e5e9f6;
+  letter-spacing: -1px;
+}
+#root .process-outcomes strong small {
+  font-size: 10px;
+  color: #7d879f;
+  letter-spacing: 0;
+}
+#root .process-outcomes > div[data-has-gaps="true"] strong {
+  color: #dcba8d;
+}
+#root .process-outcomes .process-mode {
+  font-size: 15px;
+  line-height: 26px;
+  letter-spacing: 1.2px;
+  color: var(--process-violet);
+}
+#root .process-outcomes > div > span {
+  display: block;
+  margin-top: 6px;
+  color: var(--process-muted);
+  font-size: 9px;
+}
+#root .process-rail {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+  padding-top: 17px;
+  margin: 0 0 17px;
+}
+#root .process-rail::before {
+  content: "";
+  position: absolute;
+  top: 28px;
+  left: 7%;
+  right: 7%;
+  height: 1px;
+  background: #ffffff12;
+}
+#root .process-rail > :is(div, button) {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  color: #727d95;
+}
+#root .process-rail > :is(div, button) > span {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border: 1px solid #ffffff14;
+  border-radius: 50%;
+  background: #202637;
+  font: 8px var(--mono, monospace);
+}
+#root .process-rail small {
+  font-size: 10px;
+}
+#root .process-rail [data-phase-state="completed"] {
+  color: #9fbdae;
+}
+#root .process-rail [data-phase-state="completed"] > span {
+  color: var(--process-teal);
+  border-color: #85d4bd28;
+  background: #253b38;
+}
+#root .process-rail [data-phase-state="running"] {
+  color: #d7c9ff;
+}
+#root .process-rail [data-phase-state="running"] > span {
+  border-color: #b5a3ee;
+  box-shadow: 0 0 0 3px #b5a3ee0a;
+  color: var(--process-violet);
+}
+#root
+  .process-rail
+  :is([data-phase-state="error"], [data-phase-state="unavailable"]) {
+  color: #c8aa83;
+}
+#root
+  .process-rail
+  :is([data-phase-state="error"], [data-phase-state="unavailable"])
+  > span {
+  color: #ddba8c;
+  border-color: #ddba8c33;
+  background: #3b332b;
+}
+#root .planning-process > details {
+  border-top: 1px solid var(--process-line);
+  padding-top: 11px;
+}
+#root .planning-process > details > summary {
+  cursor: pointer;
+  color: #c3bdd8;
+  font-size: 10px;
+}
+#root .planning-process ol {
+  padding: 0;
+  margin: 14px 0 0;
+  list-style: none;
+}
+#root .planning-process li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 0 0 14px;
+  margin: 0;
+}
+#root .planning-process li > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--process-teal);
+}
+#root .planning-process li[data-state="running"] > svg {
+  color: var(--process-violet);
+}
+#root
+  .planning-process
+  li:is([data-state="error"], [data-state="unavailable"])
+  > svg {
+  color: #ddba8c;
+}
+#root .planning-process li > div {
+  min-width: 0;
+  flex: 1;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--process-line);
+}
+#root .planning-process li strong {
+  font-size: 11px;
+  color: #d6dbeb;
+}
+#root .planning-process li span {
+  float: right;
+  margin-left: 8px;
+  font-size: 9px;
+  color: var(--process-muted);
+}
+#root .planning-process li p {
+  margin: 6px 0 0;
+  color: var(--process-muted);
+  font-size: 11px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+#root .planning-process > p {
+  color: var(--process-muted);
+  font-size: 10px;
+  line-height: 1.7;
+  margin-bottom: 0;
+}
+.process-spinning {
+  animation: process-spin 1.4s linear infinite;
+}
+@keyframes process-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes process-glow {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (max-width: 420px) {
+  #root .planning-process {
+    padding: 16px 14px 13px;
+  }
+  #root .process-instrument {
+    width: 72px;
+    height: 72px;
+  }
+  #root .process-result-copy > strong {
+    font-size: 17px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .process-spinning,
+  #root .process-instrument circle {
+    animation: none;
+  }
+}
+
+#root .planning-process > header strong {
+  color: var(--process-ink);
+}
+#root .process-outcomes strong small {
+  display: inline;
+  margin: 0;
+}
+#root .route-cockpit .planning-process > header strong {
+  display: none;
+}
+#root .route-cockpit .planning-process > header .agent-kicker {
+  margin-bottom: 0;
+}
+
+/* Keep the complete instrument visible above the map timeline. */
+#root .route-cockpit .planning-process {
+  padding-top: 15px;
+  padding-bottom: 12px;
+}
+#root .route-cockpit .planning-process > header {
+  padding-bottom: 11px;
+}
+#root .route-cockpit .planning-current {
+  padding: 12px 0 9px;
+}
+#root .route-cockpit .process-result-copy > p {
+  -webkit-line-clamp: 2;
+}
+#root .route-cockpit .process-outcomes {
+  padding: 8px 0 9px;
+}
+#root .route-cockpit .process-rail {
+  padding-top: 12px;
+  margin-bottom: 12px;
+}
+#root .route-cockpit .process-rail::before {
+  top: 23px;
+}
+#root .route-cockpit .planning-process > details {
+  padding-top: 8px;
+}
+
+#root .route-cockpit .planning-process > details > summary {
+  color: #bfb9d5;
+  font-size: 11px;
+  line-height: 20px;
+}
+
+/* The older routing form adds block margins to every small/details element. */
+#root .planning-process small {
+  margin-top: 0;
+  line-height: 1.4;
+  opacity: 1;
+}
+#root .planning-process > details {
+  margin-top: 0;
+}
+#root .route-panel-title small {
+  margin-top: 0;
+  opacity: 1;
+}
+
+#root .process-rail > button {
+  appearance: none;
+  width: auto;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  cursor: pointer;
+}
+#root .process-rail > button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#root .process-rail > button[aria-pressed="true"] {
+  color: #f0eaff;
+}
+#root .process-rail > button:not(:disabled):hover > span {
+  border-color: #d2c1ff;
+  box-shadow: 0 0 0 3px #b5a3ee14;
+}
+#root .process-rail > button:focus-visible {
+  outline: 2px solid #b5a3ee;
+  outline-offset: 4px;
+}

@@ -77,6 +77,44 @@ def test_wgs84_avoids_building_and_preserves_exact_endpoints(dataset):
     assert "altitude" not in route["waypoints"][0]
 
 
+def test_progress_reports_actual_stages_and_stream_failure(dataset, monkeypatch, client):
+    import json
+
+    from services.assistant.navigation import real_candidate_routes
+
+    events = []
+    result = real_candidate_routes(CandidateInput.model_validate(body()), on_progress=events.append)
+    assert events[0] == [events[0][0]]
+    assert events[0][0]["key"] == "airspace" and events[0][0]["status"] == "running"
+    final = {s["key"]: s for s in result["planning_progress"]}
+    assert final["search"]["status"] == "completed"
+    assert "节点" in final["search"]["detail"]
+    assert final["weather"]["status"] == "unavailable"
+    assert final["result"]["status"] == "completed"
+    assert final["airspace"]["snapshot_id"] == result["constraint_snapshot"]["snapshot_id"]
+    assert final["airspace"]["enforced_zone_ids"] == result["constraint_snapshot"]["enforced_zone_ids"]
+    assert final["buildings"]["scene_id"] == dataset["metadata"]["scene_id"]
+    response = client.post(
+        "/api/assistant/navigation/candidates", json=body(), headers={"Accept": "application/x-ndjson"}
+    )
+    packets = [json.loads(line) for line in response.text.splitlines()]
+    assert response.headers["content-type"].startswith("application/x-ndjson")
+    assert packets[0]["type"] == "progress"
+    assert packets[-1]["type"] == "result"
+    assert packets[-1]["result"]["route"]["waypoints"] == result["route"]["waypoints"]
+
+    def fail(*args, **kwargs):
+        raise ValueError("测试：建筑源不可用")
+
+    monkeypatch.setattr(osm_obstacles, "fetch_obstacles", fail)
+    failed = client.post(
+        "/api/assistant/navigation/candidates", json=body(), headers={"Accept": "application/x-ndjson"}
+    )
+    packets = [json.loads(line) for line in failed.text.splitlines()]
+    assert packets[-1]["type"] == "error"
+    assert not any(p["type"] == "result" for p in packets)
+
+
 def test_real_endpoint_inside_building_does_not_move(dataset):
     request = body() | {"origin": {"lng": 121.470, "lat": 31.22}}
     result = candidate_routes(CandidateInput.model_validate(request))

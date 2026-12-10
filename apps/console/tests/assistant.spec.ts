@@ -26,8 +26,46 @@ test("project questions show the exact document evidence and can report no match
 }) => {
   await openAssistant(page);
   await expect(page.getByText("S1-01 回放 · 演示限制区均未生效")).toBeVisible();
+  await page
+    .locator(".assistant-panel")
+    .screenshot({ path: "../../logs/agent-welcome-desktop.png" });
+  await page.getByRole("button", { name: /^规划配送任务/ }).click();
+  await expect(
+    page.getByRole("textbox", { name: "向调度助手提问" }),
+  ).toHaveValue("从江西农业大学到南昌航空大学，规划配送航线");
+  await expect(page.locator(".assistant-message.user")).toHaveCount(0);
   await ask(page, "ACK 代表飞完了吗？");
   const message = page.locator(".assistant-message.assistant").last();
+  const tools = message.getByRole("region", { name: "AI 工具调用过程" });
+  await expect(tools).toContainText("检索项目文档");
+  await expect(tools).toContainText("已返回");
+  await expect(tools.locator('li[data-state="running"]')).toHaveCount(0);
+  await tools.screenshot({ path: "../../logs/tool-process-desktop.png" });
+  await page
+    .locator(".assistant-panel")
+    .screenshot({ path: "../../logs/agent-design-desktop.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await tools.screenshot({ path: "../../logs/tool-process-mobile.png" });
+  await page
+    .locator(".assistant-panel")
+    .screenshot({ path: "../../logs/agent-design-mobile.png" });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page
+    .getByRole("button", { name: "切换到夜间模式", exact: true })
+    .first()
+    .click();
+  await page
+    .locator(".assistant-panel")
+    .screenshot({ path: "../../logs/agent-design-dark.png" });
+  await page
+    .getByRole("button", { name: "切换到日间模式", exact: true })
+    .first()
+    .click();
   await expect(message).toContainText("执行端受理并启动了执行器");
   const source = message
     .locator(".assistant-document")
@@ -121,9 +159,9 @@ test("risk analysis computes geometric evidence and links to the changed map reg
   await expect(page.locator(".assistant-map-focus")).toContainText(
     "地形变化区域",
   );
-  await expect(page.locator(".assistant-traces").last()).toContainText(
-    "检查变化影响",
-  );
+  await expect(
+    page.getByRole("region", { name: "AI 工具调用过程" }).last(),
+  ).toContainText("检查变化影响");
 });
 
 test("status queries, evidence actions and record exports contain source labels", async ({

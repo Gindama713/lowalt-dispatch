@@ -2,6 +2,87 @@ import { test, expect } from "./fixtures";
 import { resolve } from "node:path";
 import { writeFileSync } from "node:fs";
 
+test("pending intake reports map stage then collapses only after its route arrives", async ({
+  page,
+}) => {
+  await page.route("https://basemaps.cartocdn.com/**", (r) =>
+    r.fulfill({
+      json: {
+        version: 8,
+        sources: {},
+        layers: [
+          {
+            id: "background",
+            type: "background",
+            paint: { "background-color": "#101c2d" },
+          },
+        ],
+      },
+    }),
+  );
+  let done = false;
+  const waypoints = [
+    { x: 121.46, y: 31.22 },
+    { x: 121.48, y: 31.22 },
+  ];
+  await page.route("**/api/assistant/intakes/pending-plan-test", (r) => {
+    return r.fulfill({
+      json: {
+        intake_id: "pending-plan-test",
+        origin: { name: "合成起点", point: [121.46, 31.22], crs: "EPSG:4326" },
+        destination: {
+          name: "合成终点",
+          point: [121.48, 31.22],
+          crs: "EPSG:4326",
+        },
+        scheduled_for: "2026-12-15T09:00:00+08:00",
+        planning_progress: [
+          {
+            key: done ? "result" : "search",
+            status: done ? "completed" : "running",
+            detail: done ? "合成工单路线已返回" : "合成工单正在寻路",
+          },
+        ],
+        real_route: done
+          ? {
+              status: "ok",
+              route_id: "pending-fixture-route",
+              waypoints,
+              length_m: 1900,
+              obstacle_source: "synthetic browser fixture",
+              route: {
+                id: "pending-fixture-route",
+                title: "合成工单",
+                frame: "WGS84",
+                source: "synthetic browser fixture",
+                is_simulated: true,
+                waypoints,
+              },
+            }
+          : { status: "pending", waypoints: [] },
+      },
+    });
+  });
+  await page.goto("/airspace?intake=pending-plan-test");
+  await expect(page.locator(".geo-map")).toHaveAttribute(
+    "data-planning-phase",
+    "search",
+  );
+  await expect(
+    page.getByRole("complementary", { name: "地图规划阶段" }),
+  ).toContainText("合成工单正在寻路");
+  done = true;
+  await expect(page.getByTestId("real-routing")).toHaveAttribute(
+    "data-collapsed",
+    "true",
+  );
+  await expect(page.getByTestId("outcome-duration")).toContainText("—");
+  await expect(page.locator(".geo-map")).toHaveAttribute(
+    "data-planning-phase",
+    "",
+  );
+});
+
 test("intake loads computed WGS84 polyline with provenance and explicit missing weather", async ({
   page,
 }) => {
@@ -108,6 +189,8 @@ test("intake loads computed WGS84 polyline with provenance and explicit missing 
   await grip.press("Home");
   await expect(panel).toHaveCSS("left", "12px");
   await expect(panel).toContainText("缺少有效数据，未计算");
+  await expect(panel).toHaveAttribute("data-collapsed", "true");
+  await panel.getByTestId("route-panel-toggle").click();
   await panel.getByText("数据来源与限制").click();
   await expect(panel).toContainText("OSM adapter test fixture");
   await expect(panel).toContainText("空域须人工核对");

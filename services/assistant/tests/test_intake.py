@@ -478,8 +478,12 @@ def test_background_route_fills_the_intake_after_creation(tmp_path, monkeypatch)
         },
     )
 
-    def slow_provider(origin, destination, scheduled_for):
+    def slow_provider(origin, destination, scheduled_for, **kwargs):
+        report = kwargs["on_progress"]
+        report([{"key": "search", "status": "running", "detail": "测试搜索"}])
+        assert tools.intake_store.list()[0]["planning_progress"][0]["status"] == "running"
         time.sleep(0.05)
+        report([{"key": "search", "status": "completed", "detail": "测试搜索已返回"}])
         return {"status": "ok", "waypoints": [], "length_m": 12345.0, "reason": None}
 
     toolset = tools.Toolset(make_turn(), real_route_provider=slow_provider, route_background=True)
@@ -507,6 +511,7 @@ def test_background_route_fills_the_intake_after_creation(tmp_path, monkeypatch)
     stored = tools.intake_store.get(result["intake_id"])
     assert stored["real_route"]["status"] == "ok"
     assert stored["real_route"]["length_m"] == 12345.0
+    assert stored["planning_progress"][0]["status"] == "completed"
     assert not any("后台计算中" in warning for warning in stored["warnings"])
 
 

@@ -23,10 +23,26 @@ import { parseRoutes, type NavRoute } from "./navigation/engine";
 import "./real-routing.css";
 import { useAircraft, type Assessment } from "./aircraft";
 import { VehicleAssessment, VehicleSelect } from "./AircraftLibrary";
+import { RouteOutcome, type RouteTiming } from "./RouteOutcome";
+import {
+  PlanningProgress,
+  IntakePlanningProgress,
+  readPlanningResponse,
+  readPlanningSteps,
+  type PlanningStep,
+} from "./PlanningProgress";
 
 export type RealScene = {
   obstacles: FeatureCollection;
   roads: FeatureCollection;
+};
+export type PlanningMapFocus = {
+  conflicts: [LngLat, LngLat][];
+  phase: string;
+  detail: string;
+  busy: boolean;
+  snapshot: ConstraintSnapshotData | null;
+  samples: { point: LngLat; status: string; wind?: number | null }[];
 };
 export type RouteEvidenceOverlay = {
   waypoint: number;
@@ -51,6 +67,7 @@ export type GeometricGeneration = {
 };
 
 export type RoutingResult = {
+  planning_progress?: PlanningStep[];
   status: string;
   route: unknown;
   route_version?: string | null;
@@ -103,6 +120,7 @@ export type RoutingResult = {
     };
     warnings?: string[];
     samples?: {
+      point?: LngLat;
       at: string;
       valid_for?: string;
       status: string;
@@ -230,8 +248,55 @@ export function useRealRouting(
   const [scene, setScene] = useState<RealScene | null>(null);
   const [queriedSchedule, setQueriedSchedule] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [planningProgress, setPlanningProgress] = useState<PlanningStep[]>([]);
+  const [planningSnapshot, setPlanningSnapshot] =
+    useState<ConstraintSnapshotData | null>(null);
   const [error, setError] = useState("");
   const abort = useRef<AbortController | null>(null);
+  const progressLoads = useRef(new Set<string>());
+  const receiveProgress = useCallback(
+    (steps: PlanningStep[], signal: AbortSignal, isCurrent: () => boolean) => {
+      if (signal.aborted || !isCurrent()) return;
+      setPlanningProgress(steps);
+      for (const step of steps)
+        for (const kind of ["snapshot", "scene"] as const) {
+          const id = kind === "snapshot" ? step.snapshot_id : step.scene_id;
+          if (!id || progressLoads.current.has(`${kind}:${id}`)) continue;
+          progressLoads.current.add(`${kind}:${id}`);
+          const url =
+            kind === "snapshot"
+              ? `/api/assistant/airspace/snapshots/${encodeURIComponent(id)}`
+              : `/api/assistant/navigation/scenes/${encodeURIComponent(id)}`;
+          void fetch(url, { signal })
+            .then(async (response) => {
+              if (!response.ok) return;
+              const evidence = await response.json();
+              if (signal.aborted || !isCurrent()) return;
+              if (kind === "snapshot" && evidence.snapshot_id === id)
+                setPlanningSnapshot(
+                  step.enforced_zone_ids
+                    ? {
+                        ...evidence,
+                        enforced_zone_ids: step.enforced_zone_ids,
+                        enforced_zone_count: step.enforced_zone_ids.length,
+                        zones: evidence.zones.map((zone: { id: string }) => ({
+                          ...zone,
+                          participates_in_avoidance:
+                            step.enforced_zone_ids!.includes(zone.id),
+                        })),
+                      }
+                    : evidence,
+                );
+              else if (kind === "scene" && evidence.metadata?.scene_id === id)
+                setScene(evidence);
+            })
+            .catch(() => {
+              /* Preview failure does not replace the final evidence check. */
+            });
+        }
+    },
+    [],
+  );
   const skipClear = useRef<string | null>(null);
 
   const routeRef = useRef(route);
@@ -258,6 +323,9 @@ export function useRealRouting(
     abort.current?.abort();
     abort.current = null;
     setResult(null);
+    setPlanningProgress([]);
+    progressLoads.current.clear();
+    setPlanningSnapshot(null);
     setRoute(null);
     setRouteVersion("v1");
     setPreviousComparison(null);
@@ -368,6 +436,16 @@ export function useRealRouting(
       const priorLiveCheck = liveRecheckRef.current;
 
       setBusy(true);
+      setPlanningSnapshot(null);
+      progressLoads.current.clear();
+      setScene(null);
+      setPlanningProgress([
+        {
+          key: "queue",
+          status: "running",
+          detail: "已发送规划请求，等待服务回报实际阶段",
+        },
+      ]);
       setError("");
       const selection = selectionRef.current;
       const payloadText =
@@ -387,6 +465,7 @@ export function useRealRouting(
           headers: {
             "Content-Type": "application/json",
             "X-Aeris-Request": "1",
+            Accept: "application/x-ndjson",
           },
           signal: controller.signal,
           body: JSON.stringify({
@@ -422,7 +501,13 @@ export function useRealRouting(
             payload_kg: payloadText.trim() ? Number(payloadText) : null,
           }),
         });
-        const payload: RoutingResult = await response.json();
+        const payload = (await readPlanningResponse(response, (steps) => {
+          receiveProgress(
+            steps,
+            controller.signal,
+            () => abort.current === controller,
+          );
+        })) as RoutingResult;
         if (!response.ok) {
           const detail = (
             payload as unknown as { detail?: { reason?: string } | string }
@@ -492,6 +577,17 @@ export function useRealRouting(
         }
       } catch (e) {
         if (abort.current === controller) {
+          setPlanningProgress((steps) =>
+            steps.map((step) =>
+              step.status === "running"
+                ? {
+                    ...step,
+                    status: "error",
+                    detail: "本阶段中断或超时，尚未取得完整结果",
+                  }
+                : step,
+            ),
+          );
           setResult(null);
           setRoute(null);
           setScene(null);
@@ -506,7 +602,7 @@ export function useRealRouting(
         if (abort.current === controller) setBusy(false);
       }
     },
-    [onReady],
+    [onReady, receiveProgress],
   );
 
   /**
@@ -536,6 +632,9 @@ export function useRealRouting(
         return false;
       }
       if (parsed.frame !== "WGS84") return false;
+      setPlanningProgress(
+        readPlanningSteps(stored.planning_result?.planning_progress),
+      );
       const first: LngLat = [parsed.waypoints[0].x, parsed.waypoints[0].y];
       const last: LngLat = [
         parsed.waypoints[parsed.waypoints.length - 1].x,
@@ -792,6 +891,39 @@ export function useRealRouting(
   ]);
 
   return {
+    planningProgress,
+    planningSnapshot,
+    observeProgress: (
+      value: unknown,
+      pending: boolean,
+      signal: AbortSignal,
+      intakeId: string,
+    ) => {
+      if (signal.aborted || intakeRef.current !== intakeId) return false;
+      receiveProgress(
+        readPlanningSteps(value),
+        signal,
+        () => intakeRef.current === intakeId,
+      );
+      setBusy(pending);
+      return true;
+    },
+    stopObservingProgress: (intakeId: string) => {
+      if (intakeRef.current !== intakeId) return;
+      setBusy(false);
+      setPlanningProgress((steps) =>
+        steps.map((step) =>
+          step.status === "running"
+            ? {
+                ...step,
+                status: "unavailable",
+                detail: "状态刷新已停止，后台结果尚未确认；可刷新或重试。",
+              }
+            : step,
+        ),
+      );
+    },
+    selectedIntakeId,
     result,
     route,
     routeVersion,
@@ -815,6 +947,9 @@ export function useRealRouting(
     zoneBufferM,
     setZoneBufferM,
     clear: () => {
+      progressLoads.current.clear();
+      setPlanningProgress([]);
+      setPlanningSnapshot(null);
       abort.current?.abort();
       setRoute(null);
       setResult(null);
@@ -839,6 +974,9 @@ export function RealRoutingPanel({
   onAddCorridorZone,
   corridorBusy = false,
   onOpenAirspacePanel,
+  timing,
+  onPhase,
+  selectedPhase,
 }: {
   routing: ReturnType<typeof useRealRouting>;
   mission: GeoMission;
@@ -848,8 +986,22 @@ export function RealRoutingPanel({
   onAddCorridorZone?: () => void;
   corridorBusy?: boolean;
   onOpenAirspacePanel?: () => void;
+  timing?: RouteTiming | null;
+  onPhase?: (key: string) => void;
+  selectedPhase?: string | null;
 }) {
   const panel = useRef<HTMLElement>(null);
+  const bodyPanel = useRef<HTMLDivElement>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    setCollapsed(
+      !routing.busy && !!routing.route && routing.result?.status === "ok",
+    );
+  }, [routing.busy, routing.route?.id, routing.result?.status]);
+  useEffect(() => {
+    if (routing.busy)
+      bodyPanel.current?.scrollTo({ top: 0, behavior: "instant" });
+  }, [routing.busy]);
   const drag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const [position, setPosition] = useState<{ x: number; y: number } | null>(
     null,
@@ -929,10 +1081,11 @@ export function RealRoutingPanel({
 
   return (
     <section
-      className="real-routing glass"
+      className="real-routing route-cockpit glass"
       aria-label="真实数据航线规划"
       data-testid="real-routing"
       data-position={position ? "moved" : "default"}
+      data-collapsed={collapsed}
       ref={panel}
       style={position ? { left: position.x, top: position.y } : undefined}
     >
@@ -982,7 +1135,10 @@ export function RealRoutingPanel({
           }}
         >
           <Grip size={17} aria-hidden="true" />
-          <strong>真实建筑与空域约束规划</strong>
+          <span className="route-panel-title">
+            <small>FLIGHT PLANNING</small>
+            <strong>航线规划舱</strong>
+          </span>
         </button>
         <button
           className="real-routing-reset"
@@ -994,24 +1150,112 @@ export function RealRoutingPanel({
           <RotateCcw size={16} aria-hidden="true" />
         </button>
       </div>
-      <div className="real-routing-body">
-        <strong>真实建筑与空域约束规划</strong>
-        <p data-testid="flysafe-source-label">
-          主数据源：大疆 FlySafe 厂商地理围栏参考。不是法定空域，不是 UOM /
-          国家地图官网 /
-          天地图，也不是飞行批准。查询失败或空结果表示未知，不是放行。通过检查只表示通过本次已知区域检查。手动导入和演练走廊是附加对照，不是主数据源；隐藏图层不会取消避让。
-        </p>
+      {collapsed && !busy && result && route && (
+        <RouteOutcome
+          result={
+            routing.snapshotStale
+              ? { ...result, airspace_check: routing.liveRecheck ?? undefined }
+              : result
+          }
+          route={route}
+          timing={timing}
+          stale={routing.snapshotStale}
+        />
+      )}
+      <div className="route-panel-actions">
+        <button
+          type="button"
+          data-testid="route-panel-toggle"
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          {collapsed ? "查看规划依据" : "收起规划依据"}
+        </button>
+        {collapsed && (
+          <button
+            type="button"
+            onClick={() => void routing.compute(mission, scheduledFor)}
+          >
+            {routing.snapshotStale || routing.isLegacyUnchecked
+              ? "按当前约束重新规划"
+              : "计算真实避障航线"}
+          </button>
+        )}
+      </div>
+      <div className="real-routing-body" ref={bodyPanel} hidden={collapsed}>
+        {routing.planningProgress.length > 0 ? (
+          <PlanningProgress
+            steps={routing.planningProgress}
+            onPhase={
+              onPhase && !routing.snapshotStale
+                ? (key) => {
+                    onPhase(key);
+                    setCollapsed(true);
+                  }
+                : undefined
+            }
+            selectedPhase={selectedPhase}
+          />
+        ) : routing.selectedIntakeId ? (
+          <IntakePlanningProgress id={routing.selectedIntakeId} />
+        ) : (
+          <PlanningProgress
+            steps={readPlanningSteps(result?.planning_progress)}
+            onPhase={
+              onPhase && !routing.snapshotStale
+                ? (key) => {
+                    onPhase(key);
+                    setCollapsed(true);
+                  }
+                : undefined
+            }
+            selectedPhase={selectedPhase}
+          />
+        )}
+        <div className="routing-mission-brief">
+          <header>
+            <span className="agent-kicker">MISSION / ROUTE</span>
+            <small>{routing.routeVersion} · 规划参考</small>
+          </header>
+          <div>
+            <span className="routing-stop origin">起</span>
+            <p>
+              <strong>{mission.origin.name}</strong>
+              <small>
+                {mission.origin.point.map((n) => n.toFixed(5)).join(" / ")}
+              </small>
+            </p>
+          </div>
+          <div>
+            <span className="routing-stop destination">终</span>
+            <p>
+              <strong>{mission.destination.name}</strong>
+              <small>
+                {mission.destination.point.map((n) => n.toFixed(5)).join(" / ")}
+              </small>
+            </p>
+          </div>
+          <footer>
+            <span>WGS84</span>
+            <span>官方空域待核对</span>
+          </footer>
+        </div>
         {activeSnapshot?.failure_reason ? (
           <p role="status" data-testid="flysafe-refresh-note">
             {activeSnapshot.failure_reason}
           </p>
         ) : null}
-        <p>
-          地点坐标只作定位参考；请在开阔处确认实际起降点。起终点位于建筑或限制区内时会明确拒绝，不会自动移点。
-        </p>
-        <p>
-          {mission.origin.name} → {mission.destination.name}
-        </p>
+        <details className="routing-source-disclosure">
+          <summary>数据来源与规划边界</summary>
+          <p data-testid="flysafe-source-label">
+            主数据源：大疆 FlySafe 厂商地理围栏参考。不是法定空域，不是 UOM /
+            国家地图官网 /
+            天地图，也不是飞行批准。查询失败或空结果表示未知，不是放行。通过检查只表示通过本次已知区域检查。手动导入和演练走廊是附加对照，不是主数据源；隐藏图层不会取消避让。
+          </p>
+          <p>
+            地点坐标只作定位参考；请在开阔处确认实际起降点。起终点位于建筑或限制区内时会明确拒绝，不会自动移点。
+          </p>
+        </details>
         <VehicleSelect aircraft={routing.aircraft} />
         <a href="/aircraft">查看官方规格 / 管理自定义机型 →</a>
         <label>

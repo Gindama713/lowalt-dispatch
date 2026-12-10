@@ -211,10 +211,15 @@ export function FlightTimeline({
 }) {
   const p = flight.profile;
   return (
-    <section className="flight-timeline" aria-label="当前工单飞行时间轴">
+    <section
+      className="flight-timeline"
+      aria-label="当前工单飞行时间轴"
+      data-playing={flight.playing}
+    >
       <header>
         <strong>
-          航线时序 <span>规划演练 · 未下发</span>
+          <span className="flight-eyebrow">FLIGHT REHEARSAL</span>航线时序{" "}
+          <span>规划演练 · 未下发</span>
         </strong>
         <span>
           {p

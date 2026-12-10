@@ -10,6 +10,7 @@ import {
 import type { FeatureCollection } from "geojson";
 import { DispatchPanel, rememberedDispatchTask } from "./DispatchPanel";
 import { FlightTimeline, useFlightPreview } from "./FlightTimeline";
+import "./agent-workspace.css";
 import type { RoutePointFocus } from "./assistant/presentation";
 import { useTheme } from "./portal/Theme";
 import {
@@ -26,6 +27,7 @@ import {
   type ArchivedRouteVersion,
   type StoredRealRoute,
   type RouteEvidenceOverlay,
+  extractConflictSegments,
 } from "./RealRouting";
 import {
   useCallback,
@@ -1583,12 +1585,20 @@ export default function App({
             return;
           }
           if (stored?.status === "pending" && item.intake_id) {
+            realRouting.observeProgress(
+              (item as unknown as { planning_progress?: unknown })
+                .planning_progress,
+              true,
+              controller.signal,
+              item.intake_id,
+            );
             notify("工单航线仍在后台计算，完成后会自动显示");
             let tries = 0;
             const timer = window.setInterval(() => {
               tries += 1;
               if (tries > 60) {
                 window.clearInterval(timer);
+                realRouting.stopObservingProgress(item.intake_id!);
                 notify("后台航线仍未完成，可稍后刷新或点「计算真实避障航线」");
                 return;
               }
@@ -1601,6 +1611,18 @@ export default function App({
                 .then((response) => (response.ok ? response.json() : null))
                 .then((latest) => {
                   const route = latest?.real_route;
+                  if (
+                    route &&
+                    !realRouting.observeProgress(
+                      latest.planning_progress,
+                      route.status === "pending",
+                      controller.signal,
+                      item.intake_id!,
+                    )
+                  ) {
+                    window.clearInterval(timer);
+                    return;
+                  }
                   if (route?.status === "ok") {
                     window.clearInterval(timer);
                     if (
@@ -1854,6 +1876,65 @@ export default function App({
     activePlanningRoute?.id === realRouting.route?.id;
   const [focusedRoutePoint, setFocusedRoutePoint] =
     useState<RoutePointFocus | null>(null);
+  const [inspectedPlanningPhase, setInspectedPlanningPhase] = useState<
+    string | null
+  >(null);
+  useEffect(
+    () => setInspectedPlanningPhase(null),
+    [
+      realRouting.result,
+      realRouting.busy,
+      activePlanningRoute?.id,
+      activeSnapshot?.digest,
+    ],
+  );
+  useEffect(() => {
+    if (realRouting.busy) {
+      flight.setPlaying(false);
+      nav.setFollow(false);
+    }
+  }, [realRouting.busy, flight.setPlaying, nav.setFollow]);
+  const planningMapFocus = useMemo(() => {
+    if (liveMode) return null;
+    const steps = realRouting.planningProgress.length
+      ? realRouting.planningProgress
+      : (realRouting.result?.planning_progress ?? []);
+    const phase = realRouting.busy ? steps.at(-1)?.key : inspectedPlanningPhase;
+    if (!phase) return null;
+    const step = steps.find((s) => s.key === phase);
+    if (!step) return null;
+    return {
+      phase,
+      conflicts: realRouting.busy
+        ? []
+        : extractConflictSegments(
+            realRouting.route?.waypoints.map((p) => [p.x, p.y]) ?? [],
+            realRouting.result?.airspace_check,
+          ),
+      busy: realRouting.busy,
+      detail: step.detail,
+      snapshot: realRouting.busy
+        ? realRouting.planningSnapshot
+        : (realRouting.result?.constraint_snapshot ?? null),
+      samples: realRouting.busy
+        ? []
+        : (realRouting.result?.weather.samples ?? [])
+            .filter((s) => s.point && validLngLat(s.point))
+            .map((s) => ({
+              point: s.point!,
+              status: s.status,
+              wind: s.values.wind_direction_10m,
+            })),
+    };
+  }, [
+    realRouting.planningProgress,
+    realRouting.result,
+    realRouting.planningSnapshot,
+    realRouting.busy,
+    inspectedPlanningPhase,
+    realRouting.route,
+    liveMode,
+  ]);
   useEffect(
     () => setFocusedRoutePoint(null),
     [flight.profile, liveMode, activePlanningRoute?.id],
@@ -3030,6 +3111,8 @@ export default function App({
                   realConflictSegments={realRouting.mapConflictSegments}
                   realScene={realRouting.scene}
                   routeEvidence={routeEvidence}
+                  planningFocus={planningMapFocus}
+                  onClearPlanningFocus={() => setInspectedPlanningPhase(null)}
                   onClearRouteEvidence={() => setFocusedRoutePoint(null)}
                   selected={selectedPlace}
                   weather={mapWeather}
@@ -3123,6 +3206,18 @@ export default function App({
                 !locationOpen && (
                   <RealRoutingPanel
                     routing={realRouting}
+                    timing={flight.profile}
+                    selectedPhase={inspectedPlanningPhase}
+                    onPhase={(key) => {
+                      setInspectedPlanningPhase(key);
+                      nav.setFollow(false);
+                      map.current?.overview(
+                        realRouting.route?.waypoints.map((p) => [p.x, p.y]) ?? [
+                          geoMission.origin!.point,
+                          geoMission.destination!.point,
+                        ],
+                      );
+                    }}
                     mission={geoMission}
                     scheduledFor={realSchedule}
                     onSchedule={setRealSchedule}
