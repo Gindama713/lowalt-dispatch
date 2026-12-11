@@ -12,6 +12,9 @@
   },
   "files": [
     "esobject.d.ts",
-    "mock_parse.test.ts"
+    "mock_parse.test.ts",
+    "assistant_parse.test.ts",
+    "drill_insight.test.ts",
+    "enu_geo.test.ts"
   ]
 }

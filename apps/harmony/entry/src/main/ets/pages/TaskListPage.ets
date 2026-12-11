@@ -78,9 +78,9 @@ struct TaskListPage {
                 }
                 .width('100%')
                 .padding(14)
-                .backgroundColor('#D9FFFFFF')
+                .backgroundColor('#F5FFFFFF')
                 .border({ width: 1, color: '#66FFFFFF' })
-                .borderRadius(12)
+                .borderRadius(16)
                 .alignItems(HorizontalAlign.Start)
                 .onClick(() => {
                   router.pushUrl({
@@ -103,6 +103,7 @@ struct TaskListPage {
 
         Button('新建任务')
           .width('90%')
+          .height(44)
           .margin({ bottom: 16 })
           .backgroundColor('#0B6E4F')
           .onClick(() => {

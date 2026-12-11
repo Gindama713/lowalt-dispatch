@@ -1,7 +1,9 @@
 import { AlertStore } from '../client/AlertStore';
+import { AssistantClient } from '../client/AssistantClient';
 import { HttpDataSource } from '../client/HttpDataSource';
 import { Repository } from '../client/Repository';
-import { AppSettings, DEFAULT_API_BASE, SettingsStore } from '../client/SettingsStore';
+import { AppSettings, DEFAULT_API_BASE, DEFAULT_ASSISTANT_BASE, SettingsStore } from '../client/SettingsStore';
+import { AssistantHealth } from '../model/assistant_types';
 import { Health } from '../model/types';
 import { Drone3DBackground } from '../view/Drone3DBackground';
 import { TopBar } from '../view/TopBar';
@@ -11,15 +13,18 @@ import { TopBar } from '../view/TopBar';
 struct SettingsPage {
   @State mode: string = 'mock';
   @State apiBase: string = DEFAULT_API_BASE;
+  @State assistantBase: string = DEFAULT_ASSISTANT_BASE;
   @StorageLink('bg3dEnabled') bg3dEnabled: boolean = true;
   @State message: string = '';
   @State errorText: string = '';
   @State testing: boolean = false;
+  @State testingAssistant: boolean = false;
 
   aboutToAppear(): void {
     const settings = SettingsStore.load();
     this.mode = settings.mode;
     this.apiBase = settings.apiBase;
+    this.assistantBase = settings.assistantBase;
     SettingsStore.publish(settings);
   }
 
@@ -27,12 +32,14 @@ struct SettingsPage {
     const settings = new AppSettings();
     settings.mode = this.mode === 'http' ? 'http' : 'mock';
     settings.apiBase = this.apiBase.trim().length === 0 ? DEFAULT_API_BASE : this.apiBase.trim();
+    settings.assistantBase = this.assistantBase.trim().length === 0 ? DEFAULT_ASSISTANT_BASE : this.assistantBase.trim();
     settings.bg3dEnabled = this.bg3dEnabled;
     this.apiBase = settings.apiBase;
+    this.assistantBase = settings.assistantBase;
     SettingsStore.save(settings);
     Repository.invalidate();
     this.errorText = '';
-    this.message = '已保存。下次进入页面会按这个数据源请求。';
+    this.message = '已保存。任务与地图使用 API 地址，Agent 使用独立助手地址。';
   }
 
   private testConnection(): void {
@@ -57,6 +64,27 @@ struct SettingsPage {
     }).catch((err: Object) => {
       this.testing = false;
       this.errorText = AlertStore.recordFromError('测试连接', err);
+    });
+  }
+
+  private testAssistant(): void {
+    this.testingAssistant = true;
+    this.message = '';
+    this.errorText = '';
+    let client: AssistantClient;
+    try {
+      client = new AssistantClient(this.assistantBase);
+    } catch (err) {
+      this.errorText = AlertStore.recordFromError('测试助手', err as Object);
+      this.testingAssistant = false;
+      return;
+    }
+    client.health().then((health: AssistantHealth) => {
+      this.testingAssistant = false;
+      this.message = '助手已连通：' + (health.provider === 'maas' ? '华为云模型接口 · 工具模式' : '本地规则模式 · 模型未接入');
+    }).catch((err: Object) => {
+      this.testingAssistant = false;
+      this.errorText = AlertStore.recordFromError('测试助手', err);
     });
   }
 
@@ -156,6 +184,30 @@ struct SettingsPage {
                 .enabled(!this.testing)
                 .onClick(() => {
                   this.testConnection();
+                })
+              Text('Agent 助手地址')
+                .fontSize(16)
+                .fontWeight(FontWeight.Medium)
+                .margin({ top: 18 })
+              Text('独立助手服务默认端口 8012；控制台 BFF 也可使用同一域名下的 /api/assistant 路径。健康检查不代表云端模型已联通。')
+                .fontSize(13)
+                .fontColor('#3D4A45')
+                .margin({ top: 4 })
+              TextInput({ text: this.assistantBase, placeholder: DEFAULT_ASSISTANT_BASE })
+                .width('100%')
+                .height(44)
+                .margin({ top: 8 })
+                .backgroundColor('#F2FFFFFF')
+                .onChange((value: string) => {
+                  this.assistantBase = value;
+                })
+              Button(this.testingAssistant ? '正在测试助手…' : '测试 Agent 连接')
+                .width('100%')
+                .margin({ top: 8 })
+                .backgroundColor('#355C7D')
+                .enabled(!this.testingAssistant)
+                .onClick(() => {
+                  this.testAssistant();
                 })
               Button('保存')
                 .width('100%')

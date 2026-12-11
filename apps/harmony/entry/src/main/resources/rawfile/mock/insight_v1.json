@@ -1,0 +1,90 @@
+{
+  "example": true,
+  "example_note": "示例。POST /api/assistant/navigation/insight 的局部 ENU 规划演练样例，对应 mock 航线 v1。仿真，未下发，不是实时遥测。",
+  "payload": {
+    "status": "ok",
+    "route_id": "v1",
+    "intake_id": null,
+    "frame": "ENU",
+    "inspection_digest": "7245e1c26b6a24f8cd2e0e89b6561a55c3db9f2586a51fe366f54860180c880f",
+    "building_basis": {
+      "status": "unavailable",
+      "reason": "未将局部 ENU 航线借用为真实建筑数据。"
+    },
+    "building_features": [],
+    "source": "当前地图航点（未绑定工单）",
+    "length_m": 3618.0953165199053,
+    "duration_s": 301.50794304332544,
+    "departure_at": null,
+    "arrival_at": null,
+    "timing_source": "演练地速假设 12 m/s；不含风、起降、悬停和转弯减速",
+    "speed_mps": 12.0,
+    "time_knots": [
+      {
+        "distance_m": 0.0,
+        "elapsed_s": 0.0
+      },
+      {
+        "distance_m": 3618.0953165199053,
+        "elapsed_s": 301.50794304332544
+      }
+    ],
+    "waypoint_times": [
+      {
+        "waypoint": 1,
+        "point": [
+          150.0,
+          150.0
+        ],
+        "distance_m": 0.0,
+        "elapsed_s": 0.0,
+        "at": null
+      },
+      {
+        "waypoint": 2,
+        "point": [
+          1520.0,
+          1370.0
+        ],
+        "distance_m": 1834.4754018519845,
+        "elapsed_s": 152.87295015433205,
+        "at": null
+      },
+      {
+        "waypoint": 3,
+        "point": [
+          2650.0,
+          2750.0
+        ],
+        "distance_m": 3618.0953165199053,
+        "elapsed_s": 301.50794304332544,
+        "at": null
+      }
+    ],
+    "turns": [
+      {
+        "waypoint": 2,
+        "angle_deg": -9.0,
+        "direction": "左",
+        "distance_m": 1834.4754018519845,
+        "elapsed_s": 152.87295015433205,
+        "reason": "A* 折线转向；未保存该拐点的独立成因，不能指定某栋建筑为原因；未将局部 ENU 航线借用为真实建筑数据。",
+        "before_waypoint": 1,
+        "after_waypoint": 3,
+        "building_ids": [],
+        "zone_ids": [],
+        "path_building_clear": null
+      }
+    ],
+    "turn_count": 1,
+    "turn_threshold_deg": 1,
+    "fleet": {
+      "available_aircraft": null,
+      "payload_loads": null,
+      "reason": "缺少已选机型载荷上限或任务载荷，无法计算架次；实际可用飞机数量未接入。"
+    },
+    "is_simulated": true,
+    "dispatch_enabled": false,
+    "limitation": "规划演练插值，不是实时遥测或承诺到达时刻；转向按相邻非重合航段夹角≥1°计数，忽略数值抖动。"
+  }
+}

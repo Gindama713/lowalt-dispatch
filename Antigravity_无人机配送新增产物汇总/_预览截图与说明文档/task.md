@@ -10,7 +10,7 @@
   - 跑通 `node test/check.mjs` + 静态语法检查（全部通过）
 - [x] **Task 3 · 修复评测口径 Bug（`hard_constraint_report` 漏检 `at_s > 0` 时变禁飞区）并更新冻结基线**（分支 `fix/freeze-eval-20261123`，提交 `e9674ab` + `6cb4054`）
   - 在 `planner/diversion.py` 的 `hard_constraint_report` 中补齐与搜索/校验器一致的时变限制区复算，让 `S2-01`、`S2-03` 违规基线如实判为 `failed`
-  - 新增回归测试，全量 `pytest`（500 passed / 6 skipped）+ `ruff check` + `ruff format --check` 全部通过
+  - 新增回归测试。当时全量 `pytest` 的历史记录是 500 passed / 6 skipped，另有 `ruff check` 与 `ruff format --check`。这不是本次收尾分支或 2026-12-07 云端验收已经全部通过
   - 重跑并冻结 `results/frozen_example_vehicle_e9674ab.{csv,meta.json,profiles.json}`（`astar_static` 36/60 vs `astar_diversion` 39/60、0 违规），同步更新 `results/README.md` / `docs/demo-integration-status.md` / `事实文档.md`
 
 ## 二、分支冲突与跨分支一致性收口

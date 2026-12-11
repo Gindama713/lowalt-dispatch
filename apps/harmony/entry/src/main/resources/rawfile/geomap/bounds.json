@@ -1,0 +1,14 @@
+{
+  "west": 121.46484375,
+  "south": 31.22219703210318,
+  "east": 121.519775390625,
+  "north": 31.26916089047765,
+  "zoom": 15,
+  "width": 1280,
+  "height": 1280,
+  "registered": true,
+  "streetAttribution": "© OpenStreetMap contributors",
+  "satelliteAttribution": "Sentinel-2 cloudless © EOX IT Services GmbH (CC BY 4.0), contains modified Copernicus Sentinel data 2021",
+  "note": "Display anchor overlay for the Shanghai DEMO_ANCHOR. Not a survey registration.",
+  "streetSource": "Rendered from OpenStreetMap ways (ODbL) around the Shanghai display anchor. CARTO Positron requires an API key; none is invented here."
+}

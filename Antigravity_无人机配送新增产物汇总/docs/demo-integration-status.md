@@ -21,7 +21,7 @@
 | 9. 华为云端部署 | 延后 | 无外网可运行的录制入口；云部署状态维持现有事实记录。 |
 | 10. 模型资源重复 | 新入口统一引用 | Vite 直接引用参考资产目录中的 cr30_lod1.glb；旧副本保留以维持历史引用。 |
 | 11. 文档进度滞后 | 新入口与边界已记录 | 此表为本轮整合进度，原验收数字维持历史上下文。 |
-| 12. 旧评测结果 | 已基于 `e9674ab` 重新冻结 | 已修复 `hard_constraint_report` 漏检 `at_s>0` 限制区问题并重跑 `eval.run`、`validator` 与全量 `pytest`（500 passed / 6 skipped），产物冻结为 `results/frozen_example_vehicle_e9674ab.{csv,meta.json,profiles.json}`（`astar_static` 36/60 vs `astar_diversion` 39/60、0 违规；示例机型，非实飞）。 |
+| 12. 旧评测结果 | 已基于 `e9674ab` 重新冻结 | 已修复 `hard_constraint_report` 漏检 `at_s>0` 限制区问题并重跑 `eval.run`、`validator` 与全量 `pytest`（500 passed / 6 skipped）。上述 500 passed / 6 skipped 是 `e9674ab` 当时的历史记录，不是本次收尾分支或 2026-12-07 云端验收。产物冻结为 `results/frozen_example_vehicle_e9674ab.{csv,meta.json,profiles.json}`（`astar_static` 36/60 vs `astar_diversion` 39/60、0 违规；示例机型，非实飞）。 |
 
 ## 可核查验证
 

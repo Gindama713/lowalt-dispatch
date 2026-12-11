@@ -15,9 +15,9 @@ const children = [
     [
       "node_modules/vite/bin/vite.js",
       "--host",
-      "127.0.0.1",
+      process.env.AERIS_WEB_HOST || "127.0.0.1",
       "--port",
-      "5174",
+      process.env.AERIS_WEB_PORT || "5174",
       "--strictPort",
     ],
     { cwd: web, stdio: "inherit", windowsHide: true },

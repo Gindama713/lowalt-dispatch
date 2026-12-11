@@ -128,7 +128,7 @@ export struct Drone3DBackground {
         .height('100%')
         .linearGradient({
           direction: GradientDirection.Bottom,
-          colors: [['#0A1926', 0.0], ['#0F2436', 0.48], ['#07111A', 1.0]]
+          colors: [['#0B3D32', 0.0], ['#12382C', 0.48], ['#071812', 1.0]]
         })
 
       if (this.bg3dEnabled) {
@@ -161,6 +161,7 @@ export struct Drone3DBackground {
         .height('100%')
         .backgroundColor(this.scrimColor)
         .hitTestBehavior(HitTestMode.None)
+
     }
     .width('100%')
     .height('100%')

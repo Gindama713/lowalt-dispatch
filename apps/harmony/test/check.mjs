@@ -22,6 +22,14 @@ function addDir(absDir, relDir) {
 }
 
 addDir(join(harmony, 'entry/src/main/ets/model'), 'model');
+sources.push({
+  full: join(harmony, 'entry/src/main/ets/common/EnuGeo.ets'),
+  rel: join('common', 'EnuGeo.ts'),
+});
+sources.push({
+  full: join(harmony, 'entry/src/main/ets/theme/DesignTokens.ets'),
+  rel: join('theme', 'DesignTokens.ts'),
+});
 for (const name of ['DataSource.ets', 'MockDataSource.ets']) {
   sources.push({
     full: join(harmony, 'entry/src/main/ets/client', name),
@@ -61,7 +69,7 @@ function walk(dir, found) {
 
 const files = [];
 walk(harmony, files);
-const forbidden = ['@kit.MapKit', 'MapKit', 'flutter', 'react-native', 'ArkUI-X', 'PlanCommand', 'storePassword', 'keyPassword'];
+const forbidden = ['flutter', 'react-native', 'ArkUI-X', 'PlanCommand', 'storePassword', 'keyPassword'];
 for (const file of files) {
   const text = readFileSync(file, 'utf8');
   for (const word of forbidden) {
@@ -69,6 +77,10 @@ for (const file of files) {
       console.error(`forbidden ${word} in ${file}`);
       process.exit(1);
     }
+  }
+  if (text.includes('@kit.MapKit') && !file.endsWith('GeoMapView.ets')) {
+    console.error(`Map Kit import is only allowed in GeoMapView.ets, found in ${file}`);
+    process.exit(1);
   }
 }
 const moduleText = readFileSync(join(harmony, 'entry/src/main/module.json5'), 'utf8');
@@ -100,9 +112,14 @@ if (tsc.status !== 0) {
   process.exit(tsc.status ?? 1);
 }
 
-const test = spawnSync(process.execPath, ['--experimental-strip-types', 'test/mock_parse.test.ts'], {
-  cwd: harmony,
-  stdio: 'inherit',
-  env: process.env,
-});
-process.exit(test.status ?? 1);
+for (const testFile of ['test/mock_parse.test.ts', 'test/assistant_parse.test.ts', 'test/drill_insight.test.ts', 'test/enu_geo.test.ts', 'test/map_visual.test.ts']) {
+  const test = spawnSync(process.execPath, ['--experimental-strip-types', testFile], {
+    cwd: harmony,
+    stdio: 'inherit',
+    env: process.env,
+  });
+  if (test.status !== 0) {
+    process.exit(test.status ?? 1);
+  }
+}
+process.exit(0);

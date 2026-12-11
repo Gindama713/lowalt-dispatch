@@ -105,7 +105,7 @@ export class HttpDataSource implements DataSource {
 
   private body(text: string): ESObject {
     try {
-      return JSON.parse(text) as ESObject;
+      return JSON.parse(text) as Object;
     } catch (_err) {
       throw new ApiError(0, '响应不是 JSON');
     }

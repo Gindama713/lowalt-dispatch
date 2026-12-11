@@ -5,7 +5,10 @@
     "pages/TaskCreatePage",
     "pages/TaskDetailPage",
     "pages/MapPage",
+    "pages/EnuSketchPage",
+    "pages/AgentPage",
     "pages/AlertsPage",
-    "pages/SettingsPage"
+    "pages/SettingsPage",
+    "pages/ShenzhenPage"
   ]
 }

@@ -1,4 +1,5 @@
 import { ParseError } from './errors';
+import type { JsonObject, JsonValue } from './json_types';
 import {
   asObject,
   nullBool,
@@ -57,7 +58,7 @@ function oneOf(value: string, allowed: string[], label: string): string {
   throw new ParseError(label + ' 不在允许取值内：' + value);
 }
 
-export function parsePosition(raw: ESObject, label: string): Position {
+export function parsePosition(raw: JsonValue, label: string): Position {
   const obj = asObject(raw, label);
   const frame = reqString(obj, 'frame', label);
   const position: Position = {
@@ -89,7 +90,7 @@ export function parsePosition(raw: ESObject, label: string): Position {
   return position;
 }
 
-export function parseProvenance(raw: ESObject, label: string): DataProvenance {
+export function parseProvenance(raw: JsonValue, label: string): DataProvenance {
   const obj = asObject(raw, label);
   return {
     source: reqString(obj, 'source', label),
@@ -102,7 +103,7 @@ export function parseProvenance(raw: ESObject, label: string): DataProvenance {
   };
 }
 
-export function parseLandingSite(raw: ESObject, label: string): LandingSite {
+export function parseLandingSite(raw: JsonValue, label: string): LandingSite {
   const obj = asObject(raw, label);
   const radius = reqNumber(obj, 'radius_m', label);
   if (radius <= 0) {
@@ -110,17 +111,17 @@ export function parseLandingSite(raw: ESObject, label: string): LandingSite {
   }
   return {
     site_id: reqString(obj, 'site_id', label),
-    position: parsePosition(obj['position'] as ESObject, label + '.position'),
+    position: parsePosition(obj['position'] as JsonValue, label + '.position'),
     radius_m: radius,
     compatible_vehicle_types: stringList(obj, 'compatible_vehicle_types', label),
     available_from: nullString(obj, 'available_from', label),
     available_until: nullString(obj, 'available_until', label),
     occupied: reqBool(obj, 'occupied', label),
-    provenance: parseProvenance(obj['provenance'] as ESObject, label + '.provenance')
+    provenance: parseProvenance(obj['provenance'] as JsonValue, label + '.provenance')
   };
 }
 
-export function parseTask(raw: ESObject): Task {
+export function parseTask(raw: JsonValue): Task {
   const obj = asObject(raw, 'task');
   const payload = reqNumber(obj, 'payload_kg', 'task');
   const initial = reqNumber(obj, 'initial_energy_wh', 'task');
@@ -144,18 +145,18 @@ export function parseTask(raw: ESObject): Task {
   }
   return {
     task_id: taskId,
-    origin: parsePosition(obj['origin'] as ESObject, 'task.origin'),
-    destination: parsePosition(obj['destination'] as ESObject, 'task.destination'),
+    origin: parsePosition(obj['origin'] as JsonValue, 'task.origin'),
+    destination: parsePosition(obj['destination'] as JsonValue, 'task.destination'),
     payload_kg: payload,
     vehicle_type: reqString(obj, 'vehicle_type', 'task'),
     initial_energy_wh: initial,
     reserve_energy_wh: reserve,
     time_limit_s: timeLimit,
-    provenance: parseProvenance(obj['provenance'] as ESObject, 'task.provenance')
+    provenance: parseProvenance(obj['provenance'] as JsonValue, 'task.provenance')
   };
 }
 
-export function parseTasks(raw: ESObject): Task[] {
+export function parseTasks(raw: JsonValue): Task[] {
   const rows = objectList(raw, 'tasks');
   const tasks: Task[] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -164,12 +165,12 @@ export function parseTasks(raw: ESObject): Task[] {
   return tasks;
 }
 
-function parsePair(raw: ESObject, label: string): number[] {
+function parsePair(raw: JsonValue, label: string): number[] {
   if (!Array.isArray(raw) || raw.length < 2) {
     throw new ParseError(label + ' 点坐标不完整');
   }
-  const x = raw[0] as ESObject;
-  const y = raw[1] as ESObject;
+  const x = raw[0] as JsonValue;
+  const y = raw[1] as JsonValue;
   if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {
     throw new ParseError(label + ' 点坐标不是有限数字');
   }
@@ -179,35 +180,35 @@ function parsePair(raw: ESObject, label: string): number[] {
   return pair;
 }
 
-function parseRings(raw: ESObject, label: string): number[][][] {
+function parseRings(raw: JsonValue, label: string): number[][][] {
   if (!Array.isArray(raw) || raw.length === 0) {
     throw new ParseError(label + ' 缺少多边形环');
   }
   const rings: number[][][] = [];
   for (let i = 0; i < raw.length; i++) {
-    const ringRaw = raw[i] as ESObject;
+    const ringRaw = raw[i] as JsonValue;
     if (!Array.isArray(ringRaw) || ringRaw.length < 4) {
       throw new ParseError(label + ' 环至少要有 4 个点');
     }
     const ring: number[][] = [];
     for (let j = 0; j < ringRaw.length; j++) {
-      ring.push(parsePair(ringRaw[j] as ESObject, label));
+      ring.push(parsePair(ringRaw[j] as JsonValue, label));
     }
     rings.push(ring);
   }
   return rings;
 }
 
-function parsePolygonFeature(raw: ESObject, label: string): GeoPolygon {
+function parsePolygonFeature(raw: JsonValue, label: string): GeoPolygon {
   const obj = asObject(raw, label);
   if (stringField(obj, 'type', label) !== 'Feature') {
     throw new ParseError(label + '.type 不是 Feature');
   }
-  const geometry = asObject(obj['geometry'] as ESObject, label + '.geometry');
+  const geometry = asObject(obj['geometry'] as JsonValue, label + '.geometry');
   if (stringField(geometry, 'type', label + '.geometry') !== 'Polygon') {
     throw new ParseError(label + ' 目前只解析 Polygon');
   }
-  const props = asObject(obj['properties'] as ESObject, label + '.properties');
+  const props = asObject(obj['properties'] as JsonValue, label + '.properties');
   const altMin = nullNumber(props, 'alt_min_m', label + '.properties');
   const altMax = nullNumber(props, 'alt_max_m', label + '.properties');
   if (altMin !== null && altMax !== null && altMin > altMax) {
@@ -216,17 +217,17 @@ function parsePolygonFeature(raw: ESObject, label: string): GeoPolygon {
   return {
     id: reqString(props, 'id', label + '.properties'),
     kind: reqString(props, 'kind', label + '.properties'),
-    rings: parseRings(geometry['coordinates'] as ESObject, label + '.coordinates'),
+    rings: parseRings(geometry['coordinates'] as JsonValue, label + '.coordinates'),
     alt_min_m: altMin,
     alt_max_m: altMax
   };
 }
 
-export function parseScene(raw: ESObject): SceneDocument {
+export function parseScene(raw: JsonValue): SceneDocument {
   const obj = asObject(raw, 'scene');
-  const obstaclesRaw = objectList(obj['obstacles'] as ESObject, 'scene.obstacles');
-  const zonesRaw = objectList(obj['restriction_zones'] as ESObject, 'scene.restriction_zones');
-  const sitesRaw = objectList(obj['landing_sites'] as ESObject, 'scene.landing_sites');
+  const obstaclesRaw = objectList(obj['obstacles'] as JsonValue, 'scene.obstacles');
+  const zonesRaw = objectList(obj['restriction_zones'] as JsonValue, 'scene.restriction_zones');
+  const sitesRaw = objectList(obj['landing_sites'] as JsonValue, 'scene.landing_sites');
   const obstacles: GeoPolygon[] = [];
   const zones: GeoPolygon[] = [];
   const sites: LandingSite[] = [];
@@ -243,7 +244,7 @@ export function parseScene(raw: ESObject): SceneDocument {
   for (let i = 0; i < sitesRaw.length; i++) {
     sites.push(parseLandingSite(sitesRaw[i], 'scene.landing_sites[' + String(i) + ']'));
   }
-  const countsRaw = asObject(obj['counts'] as ESObject, 'scene.counts');
+  const countsRaw = asObject(obj['counts'] as JsonValue, 'scene.counts');
   const counts: SceneCounts = {
     obstacles: reqNumber(countsRaw, 'obstacles', 'scene.counts'),
     restriction_zones: reqNumber(countsRaw, 'restriction_zones', 'scene.counts'),
@@ -266,27 +267,29 @@ export function parseScene(raw: ESObject): SceneDocument {
   };
 }
 
-function eventRings(raw: ESObject, label: string): number[][][] {
-  const nested = raw['geometry'] as ESObject;
+function eventRings(raw: JsonObject, label: string): number[][][] {
+  const nested = raw['geometry'];
   if (nested !== undefined && nested !== null && typeof nested === 'object' && !Array.isArray(nested)) {
-    if (nested['type'] === 'Polygon') {
-      return parseRings(nested['coordinates'] as ESObject, label + '.geometry');
+    const geometry = nested as JsonObject;
+    if (geometry['type'] === 'Polygon') {
+      return parseRings(geometry['coordinates'], label + '.geometry');
     }
   }
   if (raw['type'] === 'Polygon') {
-    return parseRings(raw['coordinates'] as ESObject, label);
+    return parseRings(raw['coordinates'], label);
   }
   return [];
 }
 
-function eventZoneId(raw: ESObject): string | null {
+function eventZoneId(raw: JsonObject): string | null {
   const direct = raw['zone_id'];
   if (typeof direct === 'string' && direct.length > 0) {
     return direct;
   }
-  const props = raw['properties'] as ESObject;
+  const props = raw['properties'];
   if (props !== undefined && props !== null && typeof props === 'object' && !Array.isArray(props)) {
-    const id = props['id'];
+    const properties = props as JsonObject;
+    const id = properties['id'];
     if (typeof id === 'string' && id.length > 0) {
       return id;
     }
@@ -294,10 +297,10 @@ function eventZoneId(raw: ESObject): string | null {
   return null;
 }
 
-export function parseRiskEvent(raw: ESObject, label: string): RiskEvent {
+export function parseRiskEvent(raw: JsonValue, label: string): RiskEvent {
   const obj = asObject(raw, label);
   const kind = oneOf(reqString(obj, 'kind', label), ZONE_KINDS, label + '.kind');
-  const geometry = asObject(obj['geometry'] as ESObject, label + '.geometry');
+  const geometry = asObject(obj['geometry'] as JsonValue, label + '.geometry');
   const altMin = nullNumber(obj, 'alt_min_m', label);
   const altMax = nullNumber(obj, 'alt_max_m', label);
   if (altMin !== null && altMax !== null && altMin > altMax) {
@@ -312,14 +315,14 @@ export function parseRiskEvent(raw: ESObject, label: string): RiskEvent {
     alt_max_m: altMax,
     effective_from: reqString(obj, 'effective_from', label),
     effective_until: nullString(obj, 'effective_until', label),
-    provenance: parseProvenance(obj['provenance'] as ESObject, label + '.provenance')
+    provenance: parseProvenance(obj['provenance'] as JsonValue, label + '.provenance')
   };
 }
 
-export function parseSnapshot(raw: ESObject): RiskSnapshot {
+export function parseSnapshot(raw: JsonValue): RiskSnapshot {
   const obj = asObject(raw, 'snapshot');
-  const sitesRaw = objectList(obj['landing_sites'] as ESObject, 'snapshot.landing_sites');
-  const eventsRaw = objectList(obj['events'] as ESObject, 'snapshot.events');
+  const sitesRaw = objectList(obj['landing_sites'] as JsonValue, 'snapshot.landing_sites');
+  const eventsRaw = objectList(obj['events'] as JsonValue, 'snapshot.events');
   const sites: LandingSite[] = [];
   const events: RiskEvent[] = [];
   for (let i = 0; i < sitesRaw.length; i++) {
@@ -338,21 +341,21 @@ export function parseSnapshot(raw: ESObject): RiskSnapshot {
   };
 }
 
-export function parseSeedSnapshots(raw: ESObject): SeedSnapshot[] {
+export function parseSeedSnapshots(raw: JsonValue): SeedSnapshot[] {
   const rows = objectList(raw, 'snapshots');
   const out: SeedSnapshot[] = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const item: SeedSnapshot = {
       task_id: reqString(row, 'task_id', 'snapshots[' + String(i) + ']'),
-      snapshot: parseSnapshot(row['snapshot'] as ESObject)
+      snapshot: parseSnapshot(row['snapshot'] as JsonValue)
     };
     out.push(item);
   }
   return out;
 }
 
-function parseChecks(raw: ESObject, label: string): ConstraintCheck[] {
+function parseChecks(raw: JsonValue, label: string): ConstraintCheck[] {
   const rows = objectList(raw, label);
   const checks: ConstraintCheck[] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -367,7 +370,7 @@ function parseChecks(raw: ESObject, label: string): ConstraintCheck[] {
   return checks;
 }
 
-function parseWaypoints(raw: ESObject, label: string): Position[] {
+function parseWaypoints(raw: JsonValue, label: string): Position[] {
   const rows = objectList(raw, label);
   const points: Position[] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -376,13 +379,13 @@ function parseWaypoints(raw: ESObject, label: string): Position[] {
   return points;
 }
 
-export function parseRoutePlan(raw: ESObject, label: string): RoutePlan {
+export function parseRoutePlan(raw: JsonValue, label: string): RoutePlan {
   const obj = asObject(raw, label);
   const budget = reqNumber(obj, 'energy_budget_wh', label);
   if (budget <= 0) {
     throw new ParseError(label + '.energy_budget_wh 必须大于 0');
   }
-  const waypoints = parseWaypoints(obj['waypoints'] as ESObject, label + '.waypoints');
+  const waypoints = parseWaypoints(obj['waypoints'] as JsonValue, label + '.waypoints');
   if (waypoints.length < 2) {
     throw new ParseError(label + '.waypoints 至少 2 个点');
   }
@@ -395,11 +398,11 @@ export function parseRoutePlan(raw: ESObject, label: string): RoutePlan {
     energy_budget_wh: budget,
     diversion_site_id: nullString(obj, 'diversion_site_id', label),
     valid_until: nullString(obj, 'valid_until', label),
-    checks: parseChecks(obj['checks'] as ESObject, label + '.checks')
+    checks: parseChecks(obj['checks'] as JsonValue, label + '.checks')
   };
 }
 
-function parseSamples(raw: ESObject, label: string): DiversionMarginSample[] {
+function parseSamples(raw: JsonValue, label: string): DiversionMarginSample[] {
   const rows = objectList(raw, label);
   const samples: DiversionMarginSample[] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -422,34 +425,34 @@ function parseSamples(raw: ESObject, label: string): DiversionMarginSample[] {
   return samples;
 }
 
-export function parseMarginProfile(raw: ESObject, label: string): DiversionMarginProfile {
+export function parseMarginProfile(raw: JsonValue, label: string): DiversionMarginProfile {
   const obj = asObject(raw, label);
   return {
     route_id: reqString(obj, 'route_id', label),
     plan_version: reqString(obj, 'plan_version', label),
     reserve_wh: reqNumber(obj, 'reserve_wh', label),
-    samples: parseSamples(obj['samples'] as ESObject, label + '.samples')
+    samples: parseSamples(obj['samples'] as JsonValue, label + '.samples')
   };
 }
 
-function parseNullablePlan(raw: ESObject, label: string): RoutePlan | null {
+function parseNullablePlan(raw: JsonValue, label: string): RoutePlan | null {
   if (raw === undefined || raw === null) {
     return null;
   }
   return parseRoutePlan(raw, label);
 }
 
-function parseNullableProfile(raw: ESObject, label: string): DiversionMarginProfile | null {
+function parseNullableProfile(raw: JsonValue, label: string): DiversionMarginProfile | null {
   if (raw === undefined || raw === null) {
     return null;
   }
   return parseMarginProfile(raw, label);
 }
 
-export function parseRoute(raw: ESObject): RouteRecord {
+export function parseRoute(raw: JsonValue): RouteRecord {
   const obj = asObject(raw, 'route');
   const found = reqBool(obj, 'found', 'route');
-  const waypoints = parseWaypoints(obj['waypoints'] as ESObject, 'route.waypoints');
+  const waypoints = parseWaypoints(obj['waypoints'] as JsonValue, 'route.waypoints');
   const lengthM = nullNumber(obj, 'length_m', 'route');
   if (found) {
     if (waypoints.length < 2 || lengthM === null) {
@@ -460,8 +463,8 @@ export function parseRoute(raw: ESObject): RouteRecord {
   }
   const routePlanStatus = oneOf(reqString(obj, 'route_plan_status', 'route'), ['available', 'unavailable'], 'route.route_plan_status');
   const marginStatus = oneOf(reqString(obj, 'margin_status', 'route'), ['available', 'unavailable'], 'route.margin_status');
-  const routePlan = parseNullablePlan(obj['route'] as ESObject, 'route.route');
-  const profile = parseNullableProfile(obj['margin_profile'] as ESObject, 'route.margin_profile');
+  const routePlan = parseNullablePlan(obj['route'] as JsonValue, 'route.route');
+  const profile = parseNullableProfile(obj['margin_profile'] as JsonValue, 'route.margin_profile');
   if (routePlanStatus === 'unavailable' && routePlan !== null) {
     throw new ParseError('route_plan_status=unavailable 时 route 必须为 null');
   }
@@ -506,7 +509,7 @@ export function parseRoute(raw: ESObject): RouteRecord {
   };
 }
 
-export function parseRoutes(raw: ESObject): RouteRecord[] {
+export function parseRoutes(raw: JsonValue): RouteRecord[] {
   const rows = objectList(raw, 'routes');
   const routes: RouteRecord[] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -515,21 +518,21 @@ export function parseRoutes(raw: ESObject): RouteRecord[] {
   return routes;
 }
 
-export function parseSeedRoutes(raw: ESObject): SeedRoutes[] {
+export function parseSeedRoutes(raw: JsonValue): SeedRoutes[] {
   const rows = objectList(raw, 'route_groups');
   const out: SeedRoutes[] = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const item: SeedRoutes = {
       task_id: reqString(row, 'task_id', 'route_groups'),
-      routes: parseRoutes(row['routes'] as ESObject)
+      routes: parseRoutes(row['routes'] as JsonValue)
     };
     out.push(item);
   }
   return out;
 }
 
-function parseSlot(raw: ESObject, label: string): SlotStatus {
+function parseSlot(raw: JsonValue, label: string): SlotStatus {
   const obj = asObject(raw, label);
   return {
     name: reqString(obj, 'name', label),
@@ -539,7 +542,7 @@ function parseSlot(raw: ESObject, label: string): SlotStatus {
   };
 }
 
-function parseAgentStatus(raw: ESObject): AgentStatus {
+function parseAgentStatus(raw: JsonValue): AgentStatus {
   const obj = asObject(raw, 'health.agent');
   const status = oneOf(reqString(obj, 'status', 'health.agent'), ['not_implemented', 'entry_configured'], 'health.agent.status');
   return {
@@ -549,7 +552,7 @@ function parseAgentStatus(raw: ESObject): AgentStatus {
   };
 }
 
-export function parseHealth(raw: ESObject): Health {
+export function parseHealth(raw: JsonValue): Health {
   const obj = asObject(raw, 'health');
   return {
     status: oneOf(reqString(obj, 'status', 'health'), HEALTH_STATUS, 'health.status'),
@@ -559,13 +562,13 @@ export function parseHealth(raw: ESObject): Health {
     storage_backend: oneOf(reqString(obj, 'storage_backend', 'health'), STORAGE_BACKEND, 'health.storage_backend'),
     storage_note: stringField(obj, 'storage_note', 'health'),
     planner_entry: reqString(obj, 'planner_entry', 'health'),
-    postgres: parseSlot(obj['postgres'] as ESObject, 'health.postgres'),
-    redis: parseSlot(obj['redis'] as ESObject, 'health.redis'),
-    agent: parseAgentStatus(obj['agent'] as ESObject)
+    postgres: parseSlot(obj['postgres'] as JsonValue, 'health.postgres'),
+    redis: parseSlot(obj['redis'] as JsonValue, 'health.redis'),
+    agent: parseAgentStatus(obj['agent'] as JsonValue)
   };
 }
 
-export function parseAgentHook(raw: ESObject): AgentHookResult {
+export function parseAgentHook(raw: JsonValue): AgentHookResult {
   const obj = asObject(raw, 'agent');
   const applied = reqBool(obj, 'applied', 'agent');
   if (applied) {
@@ -579,18 +582,18 @@ export function parseAgentHook(raw: ESObject): AgentHookResult {
   };
 }
 
-export function parsePlan(raw: ESObject): PlanResponse {
+export function parsePlan(raw: JsonValue): PlanResponse {
   const obj = asObject(raw, 'plan');
   return {
-    route: parseRoute(obj['route'] as ESObject),
-    agent: parseAgentHook(obj['agent'] as ESObject)
+    route: parseRoute(obj['route'] as JsonValue),
+    agent: parseAgentHook(obj['agent'] as JsonValue)
   };
 }
 
-export function parseMargin(raw: ESObject): MarginView {
+export function parseMargin(raw: JsonValue): MarginView {
   const obj = asObject(raw, 'margin');
   const status = oneOf(reqString(obj, 'status', 'margin'), ['available', 'unavailable'], 'margin.status');
-  const profile = parseNullableProfile(obj['profile'] as ESObject, 'margin.profile');
+  const profile = parseNullableProfile(obj['profile'] as JsonValue, 'margin.profile');
   const minMargin = nullNumber(obj, 'min_margin_wh', 'margin');
   const negative = nullNumber(obj, 'negative_sample_count', 'margin');
   const feasible = nullBool(obj, 'is_feasible', 'margin');
@@ -616,17 +619,17 @@ export function parseMargin(raw: ESObject): MarginView {
   };
 }
 
-export function parseBind(raw: ESObject): SceneBindResult {
+export function parseBind(raw: JsonValue): SceneBindResult {
   const obj = asObject(raw, 'bind');
   return {
-    snapshot: parseSnapshot(obj['snapshot'] as ESObject),
+    snapshot: parseSnapshot(obj['snapshot'] as JsonValue),
     scene_id: reqString(obj, 'scene_id', 'bind'),
     is_simulated: reqBool(obj, 'is_simulated', 'bind'),
     note: stringField(obj, 'note', 'bind')
   };
 }
 
-export function parseAlerts(raw: ESObject): LocalAlert[] {
+export function parseAlerts(raw: JsonValue): LocalAlert[] {
   const rows = objectList(raw, 'alerts');
   const alerts: LocalAlert[] = [];
   for (let i = 0; i < rows.length; i++) {

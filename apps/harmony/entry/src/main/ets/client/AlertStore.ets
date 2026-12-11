@@ -13,7 +13,7 @@ export class AlertStore {
   static init(): void {
     try {
       const text = SettingsStore.readAlerts();
-      const parsed = JSON.parse(text) as ESObject;
+      const parsed = JSON.parse(text) as Object;
       AlertStore.items = parseAlerts(parsed);
     } catch (_err) {
       AlertStore.items = [];

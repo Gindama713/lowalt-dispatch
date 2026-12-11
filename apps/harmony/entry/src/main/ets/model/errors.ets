@@ -1,3 +1,5 @@
+import type { JsonObject, JsonValue } from './json_types';
+
 /** HTTP 与 mock 共用的错误。detail 文本已经转成可读字符串。 */
 
 export class ApiError extends Error {
@@ -25,18 +27,19 @@ export function formatDetail(bodyText: string): string {
     return '请求失败';
   }
   try {
-    const raw = JSON.parse(bodyText) as ESObject;
-    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    const parsed = JSON.parse(bodyText) as JsonValue;
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return bodyText;
     }
-    const detail = raw['detail'] as ESObject;
+    const raw = parsed as JsonObject;
+    const detail = raw['detail'];
     if (typeof detail === 'string') {
       return detail;
     }
     if (Array.isArray(detail)) {
       const lines: string[] = [];
       for (let i = 0; i < detail.length; i++) {
-        lines.push(formatValidationItem(detail[i] as ESObject));
+        lines.push(formatValidationItem(detail[i] as JsonValue));
       }
       if (lines.length === 0) {
         return '请求体未通过校验';
@@ -49,18 +52,20 @@ export function formatDetail(bodyText: string): string {
   return bodyText;
 }
 
-function formatValidationItem(item: ESObject): string {
+function formatValidationItem(item: JsonValue): string {
   if (item === null || typeof item !== 'object' || Array.isArray(item)) {
     return '字段不合法';
   }
-  const locRaw = item['loc'] as ESObject;
+  const obj = item as JsonObject;
+  const locRaw = obj['loc'];
   const parts: string[] = [];
   if (Array.isArray(locRaw)) {
-    for (let i = 0; i < locRaw.length; i++) {
-      parts.push(String(locRaw[i]));
+    const locations = locRaw as JsonValue[];
+    for (let i = 0; i < locations.length; i++) {
+      parts.push(String(locations[i]));
     }
   }
-  const msg = item['msg'];
+  const msg = obj['msg'];
   const message = typeof msg === 'string' ? msg : '字段不合法';
   if (parts.length === 0) {
     return message;

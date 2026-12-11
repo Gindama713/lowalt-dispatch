@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>深圳湾三维演示</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #07101a; }
+    #stage { position: fixed; inset: 0; }
+    #banner {
+      position: fixed; left: 12px; right: 12px; top: 12px;
+      padding: 8px 12px; border-radius: 12px;
+      background: rgba(248, 241, 233, 0.92); color: #7A2E0E;
+      font: 13px/1.4 -apple-system, "HarmonyOS Sans SC", sans-serif;
+      pointer-events: none;
+    }
+    #controls {
+      position: fixed; left: 12px; right: 12px; bottom: 18px;
+      display: flex; gap: 8px; flex-wrap: wrap;
+    }
+    button {
+      border: 0; border-radius: 18px; padding: 10px 14px;
+      background: rgba(12, 92, 72, 0.92); color: white;
+      font: 14px -apple-system, "HarmonyOS Sans SC", sans-serif;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js",
+        "three/addons/controls/OrbitControls.js": "./vendor/controls/OrbitControls.js",
+        "three/addons/environments/RoomEnvironment.js": "./vendor/environments/RoomEnvironment.js",
+        "three/addons/loaders/GLTFLoader.js": "./vendor/loaders/GLTFLoader.js",
+        "three/addons/loaders/DRACOLoader.js": "./vendor/loaders/DRACOLoader.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <video id="fallback" muted loop playsinline preload="auto" style="display:none;position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#07101a" src="./flight.mp4"></video>
+  <div id="stage"></div>
+  <div id="banner">深圳湾三维 · 程序生成艺术场景 · 仿真飞行 · 不是实飞，不是测绘地图</div>
+  <div id="controls">
+    <button id="play" type="button">暂停飞行</button>
+    <button data-preset="panorama" type="button">全景</button>
+    <button data-preset="qianhai" type="button">前海</button>
+    <button data-preset="houhai" type="button">后海</button>
+    <button data-preset="futian" type="button">福田</button>
+    <button data-preset="luohu" type="button">罗湖</button>
+  </div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+    import { createCity } from './js/City.js';
+    import { createEnvironment, makeBackdrop } from './js/Studio.js';
+    import { createWater } from './js/Water.js';
+    import { landmarks } from './js/city-layout.js';
+
+    const PRESETS = {
+      panorama: { pos: [20, 390, 740], target: [12, 48, -60] },
+      qianhai: { pos: [-580, 175, 360], target: [-585, 58, 12] },
+      houhai: { pos: [-240, 160, 290], target: [-165, 56, -8] },
+      futian: { pos: [355, 212, 295], target: [185, 72, -88] },
+      luohu: { pos: [690, 195, 240], target: [590, 76, -65] }
+    };
+
+    const ROUTE_POINTS = [
+      new THREE.Vector3(landmarks[0].x, 4, landmarks[0].z),
+      new THREE.Vector3(-82, 86, 16),
+      new THREE.Vector3(42, 92, -20),
+      new THREE.Vector3(landmarks[1].x, 4, landmarks[1].z)
+    ];
+    const PRIMARY_CURVE = new THREE.CatmullRomCurve3(ROUTE_POINTS.slice(0, 3));
+    const DIVERSION_CURVE = new THREE.CatmullRomCurve3([
+      ROUTE_POINTS[2],
+      new THREE.Vector3(74, 64, 22),
+      ROUTE_POINTS[3]
+    ]);
+
+    const stage = document.getElementById('stage');
+    let renderer;
+    let webglOk = true;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+    } catch (err) {
+      document.getElementById('banner').textContent = '深圳湾三维 · 本模拟器的网页组件关闭了 WebGL，改播预渲染的仿真飞行 · 不是实飞';
+      const video = document.getElementById('fallback');
+      if (video) {
+        video.style.display = 'block';
+        document.getElementById('controls').style.display = 'none';
+        document.getElementById('banner').style.display = 'none';
+        video.play().catch(() => {});
+      }
+      webglOk = false;
+    }
+    if (webglOk) {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+    renderer.setClearColor('#07101a');
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    stage.appendChild(renderer.domElement);
+
+    const environment = createEnvironment(renderer);
+    const scene = new THREE.Scene();
+    scene.background = makeBackdrop('#2d586e', '#0c1c2c');
+    scene.environment = environment.texture;
+    scene.environmentIntensity = 0.6;
+    scene.fog = new THREE.Fog('#102434', 1200, 3600);
+    scene.add(new THREE.HemisphereLight(0xc6e5fa, 0x24343c, 1.35));
+    const sun = new THREE.DirectionalLight(0xffd6a5, 3.4);
+    sun.position.set(-480, 420, 380);
+    scene.add(sun);
+    const rim = new THREE.DirectionalLight(0x7ccbf5, 1.65);
+    rim.position.set(520, 260, -440);
+    scene.add(rim);
+
+    const camera = new THREE.PerspectiveCamera(42, 1, 2, 5400);
+    camera.position.set(20, 390, 740);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(12, 48, -60);
+    controls.minDistance = 95;
+    controls.maxDistance = 2150;
+    controls.maxPolarAngle = Math.PI / 2.08;
+
+    scene.add(createCity());
+    scene.add(createWater());
+
+    const overlay = new THREE.Group();
+    scene.add(overlay);
+    overlay.add(new THREE.Mesh(
+      new THREE.TubeGeometry(PRIMARY_CURVE, 56, 1.55, 8, false),
+      new THREE.MeshBasicMaterial({ color: 0x6ee8df, toneMapped: false })
+    ));
+    overlay.add(new THREE.Mesh(
+      new THREE.TubeGeometry(DIVERSION_CURVE, 48, 1.65, 8, false),
+      new THREE.MeshBasicMaterial({ color: 0xffc779, toneMapped: false })
+    ));
+
+    const zone = new THREE.Mesh(
+      new THREE.CylinderGeometry(34, 34, 126, 48, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xff5e70, transparent: true, opacity: 0.18,
+        side: THREE.DoubleSide, depthWrite: false
+      })
+    );
+    zone.position.set(162, 63, -64);
+    overlay.add(zone);
+
+    const aircraft = new THREE.Group();
+    const fallback = new THREE.Mesh(
+      new THREE.OctahedronGeometry(5),
+      new THREE.MeshStandardMaterial({ color: 0xe6f4fb, metalness: 0.7 })
+    );
+    aircraft.add(fallback);
+    overlay.add(aircraft);
+
+    const decoder = new DRACOLoader();
+    decoder.setDecoderPath('./vendor/draco/');
+    const loader = new GLTFLoader().setDRACOLoader(decoder);
+    loader.load('./cr30_lod1.glb', (gltf) => {
+      const box = new THREE.Box3().setFromObject(gltf.scene);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const scale = 24 / Math.max(size.x, size.y, size.z, 0.001);
+      gltf.scene.scale.setScalar(scale);
+      gltf.scene.position.copy(center.multiplyScalar(-scale));
+      aircraft.remove(fallback);
+      aircraft.add(gltf.scene);
+    });
+
+    let flying = true;
+    let elapsed = 0;
+    let last = performance.now();
+    document.getElementById('play').addEventListener('click', (event) => {
+      flying = !flying;
+      event.currentTarget.textContent = flying ? '暂停飞行' : '继续飞行';
+    });
+    document.querySelectorAll('button[data-preset]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const preset = PRESETS[button.getAttribute('data-preset')];
+        camera.position.set(preset.pos[0], preset.pos[1], preset.pos[2]);
+        controls.target.set(preset.target[0], preset.target[1], preset.target[2]);
+        controls.update();
+      });
+    });
+
+    function resize() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / Math.max(1, h);
+      camera.updateProjectionMatrix();
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    window.__aerisSetElapsed = (seconds) => {
+      elapsed = seconds;
+      flying = false;
+    };
+    const forced = new URLSearchParams(location.search).get('t');
+    if (forced !== null && forced !== '') {
+      elapsed = Number(forced);
+      flying = false;
+    }
+
+    function tick(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (flying) {
+        elapsed += dt;
+      }
+      const loopP = (elapsed * 0.045) % 1;
+      const isDivert = loopP >= 0.55;
+      const legT = isDivert ? (loopP - 0.55) / 0.45 : loopP / 0.55;
+      const curve = isDivert ? DIVERSION_CURVE : PRIMARY_CURVE;
+      const pos = curve.getPoint(THREE.MathUtils.clamp(legT, 0, 1));
+      const tangent = curve.getTangent(THREE.MathUtils.clamp(legT, 0, 1));
+      aircraft.position.copy(pos);
+      aircraft.lookAt(pos.clone().add(tangent));
+      controls.update();
+      renderer.render(scene, camera);
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+      }
+</script>
+</body>
+</html>

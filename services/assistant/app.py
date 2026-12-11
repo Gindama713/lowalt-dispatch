@@ -102,6 +102,19 @@ app.mount("/api/planning", PlanningGateway())
 allowed_hosts = ["127.0.0.1", "localhost", "testserver"]
 if (oauth_origin := public_origin()) and (oauth_host := urlsplit(oauth_origin).hostname):
     allowed_hosts.append(oauth_host)
+allowed_hosts.extend(host.strip() for host in os.getenv("AERIS_ALLOWED_HOSTS", "").split(",") if host.strip())
+allowed_origins = {
+    "http://127.0.0.1:5174",
+    "http://localhost:5174",
+    "http://127.0.0.1:4174",
+    "http://localhost:4174",
+    "http://127.0.0.1:8012",
+    "http://localhost:8012",
+    public_origin(),
+}
+allowed_origins.update(
+    origin.strip() for origin in os.getenv("AERIS_ALLOWED_ORIGINS", "").split(",") if origin.strip()
+)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 settings = Settings.from_env()
 engine = Engine(settings)
@@ -544,15 +557,7 @@ slots = threading.BoundedSemaphore(3)
 @app.middleware("http")
 async def local_requests(request: Request, call_next):
     origin = request.headers.get("origin")
-    if origin and origin not in {
-        "http://127.0.0.1:5174",
-        "http://localhost:5174",
-        "http://127.0.0.1:4174",
-        "http://localhost:4174",
-        "http://127.0.0.1:8012",
-        "http://localhost:8012",
-        public_origin(),
-    }:
+    if origin and origin not in allowed_origins:
         return JSONResponse({"detail": "Origin is not allowed"}, status_code=403)
     path = request.url.path
     public = {
@@ -764,6 +769,18 @@ def refresh_intake_route(
         }
     )
     return updated
+
+
+@app.get("/api/telemetry/latest")
+def telemetry_latest():
+    """Return the same validated snapshot used by the SSE stream for native clients."""
+    path = os.environ.get("AERIS_TELEMETRY_FILE")
+    if not path:
+        raise HTTPException(503, "M4 telemetry feed is not configured")
+    frame = read_latest(Path(path))
+    if frame is None:
+        raise HTTPException(503, "No valid telemetry frame is available")
+    return frame
 
 
 @app.get("/api/telemetry/stream")

@@ -1,5 +1,6 @@
 import { router } from '@kit.ArkUI';
 import { AlertStore } from '../client/AlertStore';
+import { MapBridge, MapPick } from '../client/MapBridge';
 import { Repository } from '../client/Repository';
 import { ParseError } from '../model/errors';
 import { parseTask } from '../model/parse';
@@ -91,6 +92,36 @@ struct TaskCreatePage {
   @State snapshotId: string = '';
   @State algorithm: string = '';
   @State plan: PlanResponse | null = null;
+
+  onPageShow(): void {
+    const pick: MapPick | null = MapBridge.consumePick();
+    if (pick === null) {
+      return;
+    }
+    if (pick.field === 'origin') {
+      this.originX = String(pick.x);
+      this.originY = String(pick.y);
+    } else if (pick.field === 'destination') {
+      this.destX = String(pick.x);
+      this.destY = String(pick.y);
+    }
+    this.plan = null;
+    this.errorText = '已回填' + (pick.field === 'origin' ? '起点' : '终点') +
+      '坐标。请核对后手动提交，选点本身没有创建任务。';
+  }
+
+  private pickPoint(field: string): void {
+    MapBridge.beginPick(field);
+    router.pushUrl({ url: 'pages/MapPage', params: { pickTarget: field } });
+  }
+
+  private suggestTaskId(): void {
+    const now = new Date();
+    const date = String(now.getFullYear()) + String(now.getMonth() + 1).padStart(2, '0') +
+      String(now.getDate()).padStart(2, '0');
+    const random = Math.floor(Math.random() * 10000).toString().padStart(4, '0');
+    this.taskId = 'T-' + date + '-' + random;
+  }
 
   private fail(err: Object, recordAlert: boolean): void {
     if (recordAlert) {
@@ -294,11 +325,35 @@ struct TaskCreatePage {
   @Builder
   taskForm() {
     Field({ label: '任务编号', text: $taskId })
+    Button('生成任务编号')
+      .width('100%')
+      .height(36)
+      .margin({ top: 6 })
+      .backgroundColor('#355C7D')
+      .onClick(() => {
+        this.suggestTaskId();
+      })
     Field({ label: '起点东向 x_m', text: $originX })
     Field({ label: '起点北向 y_m', text: $originY })
+    Button('在地图上选择起点')
+      .width('100%')
+      .height(38)
+      .margin({ top: 6 })
+      .backgroundColor('#355C7D')
+      .onClick(() => {
+        this.pickPoint('origin');
+      })
     Field({ label: '起点高度 alt_m（相对起飞）', text: $originAlt })
     Field({ label: '终点东向 x_m', text: $destX })
     Field({ label: '终点北向 y_m', text: $destY })
+    Button('在地图上选择终点')
+      .width('100%')
+      .height(38)
+      .margin({ top: 6 })
+      .backgroundColor('#355C7D')
+      .onClick(() => {
+        this.pickPoint('destination');
+      })
     Field({ label: '终点高度 alt_m（相对起飞）', text: $destAlt })
     Field({ label: '载荷 kg', text: $payload })
     Field({ label: '机型 vehicle_type', text: $vehicleType })
